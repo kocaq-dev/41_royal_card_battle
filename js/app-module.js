@@ -723,6 +723,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 deckCount: selectedDeckCount,
                 maxPlayers,
                 status: 'waiting',
+                queue: [],
+                bannedIds: [],
+                lastKick: null,
                 players: [{
                     id: currentUser.uid, name, avatar: myAvatar, isBot: false,
                     hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false
@@ -769,22 +772,28 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const data = snap.data();
                 const maxP = data.maxPlayers || 4;
 
+                if ((data.bannedIds || []).includes(currentUser.uid)) { showToast("Kamu dikeluarkan oleh host dari room ini.", "error"); return; }
                 const existingIdx = data.players.findIndex(p => p.id === currentUser.uid);
-                if (existingIdx === -1) {
-                    if (data.status !== 'waiting') { showToast("Permainan sudah dimulai!", "error"); return; }
-                    if (data.players.length >= maxP) { showToast(`Room penuh (maksimal ${maxP} pemain)!`, "error"); return; }
-                    const updatedPlayers = [
-                        ...data.players,
-                        { id: currentUser.uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false }
-                    ];
-                    await updateDoc(docRef, { players: updatedPlayers, updatedAt: Date.now() });
+                const queue = data.queue || [];
+                const alreadyQueued = queue.some(p => p.id === currentUser.uid);
+                if (existingIdx === -1 && !alreadyQueued) {
+                    // Kursi terpakai = pemain di meja + yang antre; selama masih ada slot, boleh gabung kapan saja
+                    if (data.players.length + queue.length >= maxP) { showToast(`Room penuh (maksimal ${maxP} pemain)!`, "error"); return; }
+                    const newPlayer = { id: currentUser.uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false };
+                    if (data.status === 'waiting') {
+                        await updateDoc(docRef, { players: [...data.players, newPlayer], updatedAt: Date.now() });
+                    } else {
+                        // Game sedang jalan / baru selesai: masuk antrean, otomatis ikut ronde berikutnya
+                        await updateDoc(docRef, { queue: [...queue, newPlayer], updatedAt: Date.now() });
+                        showToast("Game sedang berlangsung. Kamu ikut ronde berikutnya!", "info");
+                    }
                 }
 
                 roomCode = code;
                 gameMode = 'mabar';
                 isLeavingVoluntarily = false;
                 subscribeToRoom(code);
-                switchView(data.status === 'waiting' ? 'waiting' : 'game');
+                switchView(data.status === 'waiting' || existingIdx === -1 ? 'waiting' : 'game');
             } catch (err) {
                 showToast("Gagal bergabung ke room.", "error");
             }
@@ -824,8 +833,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 gameState = snap.data();
 
                 // Pastikan user sendiri masih ada di daftar pemain room (mencegah ghost state)
-                const amIStillInRoom = (gameState.players || []).some(p => p.id === currentUser.uid);
-                if (!amIStillInRoom) {
+                const amInPlayers = (gameState.players || []).some(p => p.id === currentUser.uid);
+                const amInQueue = (gameState.queue || []).some(p => p.id === currentUser.uid);
+                if (!amInPlayers && !amInQueue) {
+                    if (gameState.lastKick && gameState.lastKick.id === currentUser.uid) showToast("Kamu dikeluarkan oleh host.", "error");
                     cleanupLocalStateToLobby();
                     return;
                 }
@@ -842,7 +853,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     triggerReverseFlashEffect();
                 }
 
-                if (gameState.status === 'waiting') {
+                if (gameState.status === 'waiting' || !amInPlayers) {
+                    if (gameState.status === 'waiting') {
+                        // Kembali ke waiting room: tutup papan skor & hentikan timer/bot sisa ronde
+                        document.getElementById('modal-scoreboard').classList.add('hidden');
+                        if (botTimer) clearTimeout(botTimer);
+                        stopTurnCountdown();
+                        isPausedForModal = false;
+                        selectedCardIndex = null;
+                    }
                     switchView('waiting');
                     renderWaitingRoom();
                 } else {
@@ -861,12 +880,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 : `CASUAL • ${gameState.deckCount || 1} DEK (${maxP}P)`;
             document.getElementById('waiting-variant-badge').textContent = variantText;
             document.getElementById('waiting-room-code').textContent = gameState.code;
-            document.getElementById('waiting-player-count').textContent = gameState.players.length;
+            const queueList = gameState.queue || [];
+            const seatsUsed = gameState.players.length + queueList.length;
+            document.getElementById('waiting-player-count').textContent = seatsUsed;
             document.getElementById('waiting-max-players').textContent = maxP;
 
             const listEl = document.getElementById('waiting-players-list');
             const canRemoveBot = gameState.hostId === currentUser.uid && gameState.status === 'waiting';
-            listEl.innerHTML = gameState.players.map((p, idx) => {
+            const canKick = canRemoveBot;
+            listEl.innerHTML = gameState.players.concat(queueList).map((p, idx) => {
+                const isQueued = idx >= gameState.players.length;
                 const isHost = p.id === gameState.hostId;
                 const isMe = p.id === currentUser.uid;
                 return `
@@ -880,10 +903,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 ${p.isBot ? '<span class="wr-ai-badge ml-1 text-[10px] px-1.5 py-0.5 rounded font-extrabold">AI</span>' : ''}
                                 ${isMe ? '<span class="ml-1 text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">Kamu</span>' : ''}
                                 ${isHost ? '<span class="ml-1 text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">Host</span>' : ''}
+                                ${isQueued ? '<span class="ml-1 text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">Antre</span>' : ''}
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
                             <span class="text-xs text-slate-400">Kursi ${idx + 1}</span>
+                            ${!p.isBot && !isMe && !isHost && canKick ? `<button type="button" data-kick-player="${escapeHTML(p.id)}" title="Keluarkan pemain" aria-label="Keluarkan ${escapeHTML(p.name)}" class="wr-remove-bot w-7 h-7 flex items-center justify-center rounded-full transition"><i data-lucide="x" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : ''}
                             ${p.isBot && canRemoveBot ? `<button type="button" data-remove-bot="${escapeHTML(p.id)}" title="Hapus bot" aria-label="Hapus ${escapeHTML(p.name)}" class="wr-remove-bot w-7 h-7 flex items-center justify-center rounded-full transition"><i data-lucide="x" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : ''}
                         </div>
                     </div>
@@ -892,11 +917,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             const amIHost = gameState.hostId === currentUser.uid;
             document.getElementById('host-controls').classList.toggle('hidden', !amIHost);
-            document.getElementById('guest-waiting-msg').classList.toggle('hidden', amIHost);
+            const waitingForNext = gameState.status !== 'waiting';
+            document.getElementById('host-controls').classList.toggle('hidden', !amIHost || waitingForNext);
+            const guestMsg = document.getElementById('guest-waiting-msg');
+            guestMsg.classList.toggle('hidden', amIHost && !waitingForNext);
+            guestMsg.textContent = waitingForNext ? 'Game sedang berlangsung. Kamu akan ikut di ronde berikutnya...' : 'Menunggu Host...';
 
             const addBotBtn = document.getElementById('btn-add-bot');
-            addBotBtn.disabled = gameState.players.length >= maxP;
-            addBotBtn.classList.toggle('opacity-50', gameState.players.length >= maxP);
+            addBotBtn.disabled = seatsUsed >= maxP;
+            addBotBtn.classList.toggle('opacity-50', seatsUsed >= maxP);
             lucide.createIcons();
         }
 
@@ -932,6 +961,49 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
         }
 
+        async function kickPlayerFromWaitingRoom(uid) {
+            if (!gameState || gameState.status !== 'waiting' || gameState.hostId !== currentUser.uid) return;
+            const target = gameState.players.find(p => p.id === uid);
+            if (!target || target.isBot || target.id === currentUser.uid) return;
+            if (!window.confirm(`Keluarkan ${target.name} dari room?`)) return;
+            try {
+                await updateDoc(getRoomDocRef(roomCode), {
+                    players: gameState.players.filter(p => p.id !== uid),
+                    bannedIds: [...(gameState.bannedIds || []), uid],
+                    lastKick: { id: uid, name: target.name, at: Date.now() },
+                    lastEventNotice: `${target.name} dikeluarkan oleh host.`,
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                showToast("Gagal mengeluarkan pemain.", "error");
+            }
+        }
+
+        // Setelah game selesai: semua balik ke waiting room yang sama (pemain antre otomatis dapat kursi)
+        async function backToWaitingRoom() {
+            if (gameMode !== 'mabar' || !gameState || !roomCode) return;
+            if (gameState.status === 'waiting') { document.getElementById('modal-scoreboard').classList.add('hidden'); return; }
+            if (gameState.status !== 'finished') return;
+            const maxP = gameState.maxPlayers || 4;
+            const roster = [...gameState.players, ...(gameState.queue || [])].slice(0, maxP)
+                .map(p => ({ ...p, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false }));
+            try {
+                await updateDoc(getRoomDocRef(roomCode), {
+                    status: 'waiting',
+                    players: roster,
+                    queue: [],
+                    deck: [], centralDiscard: [],
+                    turnIndex: 0, direction: 1, turnCount: 0, lastDiscarderIdx: -1,
+                    turnPhase: 'draw', turnDeadline: null,
+                    knockedOutId: null, winnerId: null, honestyUntil: null,
+                    endReason: '', lastEventNotice: '',
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                showToast("Gagal kembali ke waiting room.", "error");
+            }
+        }
+
         async function startMatch() {
             if (!gameState || gameState.players.length < 2) {
                 showToast("Minimal butuh 2 pemain untuk mulai!", "error");
@@ -939,7 +1011,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
             const dCount = gameState.deckCount || 1;
             const deck = createShuffledDeck(dCount);
-            const players = gameState.players.map(p => ({
+            const roster = [...gameState.players, ...(gameState.queue || [])].slice(0, gameState.maxPlayers || 4);
+            const players = roster.map(p => ({
                 ...p,
                 hand: deck.splice(0, 4),
                 discardPile: [],
@@ -954,6 +1027,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 status: 'playing',
                 deck,
                 players,
+                queue: [],
                 turnIndex: 0,
                 direction: 1,
                 turnCount: 1,
@@ -1057,14 +1131,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         const data = snap.data();
                         const leavingIdx = (data.players || []).findIndex(p => p.id === uid);
 
-                        if (leavingIdx !== -1) {
+                        const queueNow = data.queue || [];
+                        if (leavingIdx === -1 && queueNow.some(p => p.id === uid)) {
+                            // Pemain antre yang keluar: cukup hapus dari antrean
+                            await updateDoc(docRef, { queue: queueNow.filter(p => p.id !== uid), updatedAt: Date.now() });
+                        } else if (leavingIdx !== -1) {
                             const leavingPlayer = data.players[leavingIdx];
                             const remainingPlayers = data.players.filter(p => p.id !== uid);
                             const humanPlayersLeft = remainingPlayers.filter(p => !p.isBot);
+                            const queuedHumans = queueNow.filter(p => !p.isBot);
 
-                            // Jika tidak ada lagi pemain manusia tersisa, hapus room dari database
-                            if (humanPlayersLeft.length === 0) {
+                            // Jika tidak ada lagi pemain manusia tersisa (meja + antrean), hapus room dari database
+                            if (humanPlayersLeft.length === 0 && queuedHumans.length === 0) {
                                 await deleteDoc(docRef);
+                            } else if (humanPlayersLeft.length === 0) {
+                                // Meja tinggal bot, tapi masih ada yang antre: reset ke waiting, antrean naik jadi pemain
+                                const roster = [...remainingPlayers, ...queueNow].slice(0, data.maxPlayers || 4)
+                                    .map(p => ({ ...p, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false }));
+                                await updateDoc(docRef, {
+                                    status: 'waiting', players: roster, queue: [], hostId: queuedHumans[0].id,
+                                    deck: [], centralDiscard: [], turnIndex: 0, direction: 1, turnCount: 0, lastDiscarderIdx: -1,
+                                    turnPhase: 'draw', turnDeadline: null, knockedOutId: null, winnerId: null, honestyUntil: null,
+                                    endReason: '', lastEventNotice: `${leavingPlayer.name} keluar dari permainan.`, updatedAt: Date.now()
+                                });
                             } else {
                                 // Pindahkan hak Host jika yang keluar adalah Host
                                 const nextHostId = (data.hostId === uid) ? humanPlayersLeft[0].id : data.hostId;
@@ -3170,8 +3259,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const rematchBtn = document.getElementById('btn-rematch');
             const canRematch = gameMode === 'solo' || gameState.hostId === currentUser.uid;
             rematchBtn.classList.toggle('hidden', !canRematch);
+            // Room online: tombol ini jadi "Kembali ke Waiting Room"; solo tetap "Kembali ke Lobby"
+            document.getElementById('scoreboard-home-label').textContent = gameMode === 'mabar' ? 'Kembali ke Waiting Room' : 'Kembali ke Lobby';
 
-            showWinThen(rankedPlayers, () => modal.classList.remove('hidden'));
+            showWinThen(rankedPlayers, () => { if (gameState && gameState.status === 'finished') modal.classList.remove('hidden'); });
             lucide.createIcons();
         }
 
@@ -3267,12 +3358,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
         document.getElementById('btn-leave-waiting').onclick = () => leaveRoomToLobby(false);
         document.getElementById('btn-exit-game').onclick = () => leaveRoomToLobby(false);
-        document.getElementById('btn-scoreboard-home').onclick = () => leaveRoomToLobby(false);
+        document.getElementById('btn-scoreboard-home').onclick = () => (gameMode === 'mabar' ? backToWaitingRoom() : leaveRoomToLobby(false));
 
         document.getElementById('btn-add-bot').onclick = addBotToWaitingRoom;
         document.getElementById('waiting-players-list').addEventListener('click', (ev) => {
             const btn = ev.target.closest('[data-remove-bot]');
             if (btn) removeBotFromWaitingRoom(btn.dataset.removeBot);
+            const kickBtn = ev.target.closest('[data-kick-player]');
+            if (kickBtn) kickPlayerFromWaitingRoom(kickBtn.dataset.kickPlayer);
         });
         document.getElementById('btn-start-mabar').onclick = startMatch;
         document.getElementById('btn-rematch').onclick = startMatch;
