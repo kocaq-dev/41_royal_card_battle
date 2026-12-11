@@ -1559,6 +1559,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (!gameState || gameState.status !== 'playing') return;
             const myPlayer = gameState.players.find(p => p.id === currentUser.uid);
             if (!myPlayer || myPlayer.hand.length !== 4) return;
+            if (gameState.players[gameState.turnIndex]?.id !== currentUser.uid) {
+                showToast("Klaim 41 hanya bisa saat giliranmu!", "info");
+                return;
+            }
             const evalScore = calculateRemi41Score(myPlayer.hand);
             if (evalScore.score < 41) {
                 showToast("Skormu turun di bawah 41! Belum bisa menutup kemenangan.", "error");
@@ -3151,7 +3155,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             // Tombol Klaim 41 Standby
             const claim41Btn = document.getElementById('btn-claim-41');
-            const canStandbyClaim = gameState.status === 'playing' && myPlayer.hand.length === 4 && liveEval.score >= 41 && hasDeclined41PromptThisHand;
+            const canStandbyClaim = gameState.status === 'playing' && isMyTurn && myPlayer.hand.length === 4 && liveEval.score >= 41 && hasDeclined41PromptThisHand;
             claim41Btn.classList.toggle('hidden', !canStandbyClaim);
 
             // Dock Kartu Skill (Desktop Kanan & Mobile)
