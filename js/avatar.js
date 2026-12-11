@@ -36,7 +36,23 @@
         ['Forest', 'assets/rings/forest.webp', -28.25, -17.47, 151.71, 144.86],
         ['Ice Crystal', 'assets/rings/ice_crystal.webp', -24.58, -22.03, 150.17, 145.08],
         ['Steampunk', 'assets/rings/steampunk.webp', -26.61, -25.36, 158.21, 153.21],
-        ['Batik', 'assets/rings/batik.webp', -25.71, -29.08, 153.55, 148.94]
+        ['Batik', 'assets/rings/batik.webp', -25.71, -29.08, 153.55, 148.94],
+        ['Gold Laurel', 'assets/rings/gold_laurel.webp', -18.1, -38.57, 128.67, 165.19],
+        ['Blue Crystal', 'assets/rings/blue_crystal.webp', -15.23, -42.87, 129.28, 165.3],
+        ['Pink Sakura', 'assets/rings/pink_sakura.webp', -9.2, -44.24, 125.67, 165.27],
+        ['Green Vine', 'assets/rings/green_vine.webp', -8.99, -41.45, 124.88, 165.27],
+        ['Purple Cosmic', 'assets/rings/purple_cosmic.webp', -10.71, -12.86, 121.47, 166.41],
+        ['Frost Crystal', 'assets/rings/frost_crystal.webp', -14.45, -12.83, 128.86, 171.81],
+        ['Red Ribbon', 'assets/rings/red_ribbon.webp', -8.46, -10.08, 123.9, 165.21],
+        ['Card Suits', 'assets/rings/card_suits.webp', -13.32, -10.19, 125.94, 162.83],
+        ['Plain Gold', 'assets/rings/plain_gold.webp', -9.49, -10.77, 119.69, 122.24],
+        ['Plain Red', 'assets/rings/plain_red.webp', -10.82, -11.98, 121.74, 123.65],
+        ['Plain Pink', 'assets/rings/plain_pink.webp', -9.46, -10.99, 119.85, 122.07],
+        ['Plain Purple', 'assets/rings/plain_purple.webp', -10.71, -9.94, 119.0, 119.31],
+        ['Plain Blue', 'assets/rings/plain_blue.webp', -9.9, -10.5, 120.14, 121.41],
+        ['Plain Cyan', 'assets/rings/plain_cyan.webp', -10.72, -10.76, 121.69, 121.69],
+        ['Plain Green', 'assets/rings/plain_green.webp', -11.13, -10.52, 122.31, 121.05],
+        ['Plain Silver', 'assets/rings/plain_silver.webp', -10.25, -8.97, 118.75, 117.82]
     ];
     const RING_IMG = RING.map(r => {
         const i = new Image();

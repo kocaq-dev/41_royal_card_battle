@@ -2359,3 +2359,29 @@
   #view-game #my-skill-dock-mobile{grid-area:skill;justify-self:center}
   #view-game #my-skill-dock-mobile .skill-slot-card{width:58px}
 }
+
+/* ===== KEJUJURAN (tampilan HP): kartu terbuka di atas avatar selama 1 putaran ===== */
+.honesty-over, .honesty-score { display: none; }
+@media (max-width: 639px) {
+    .patji-opponent-seat .honesty-over {
+        display: flex; justify-content: center; align-items: flex-end;
+        height: 30px; margin: 4px 0 3px; padding-left: 5px; pointer-events: none;
+        animation: honestyPop .35s ease-out both;
+    }
+    .honesty-mini { position: relative; display: block; width: 20px; height: 28px; margin-left: -5px; flex: none;
+        filter: drop-shadow(0 0 4px rgba(74,222,128,.75)); }
+    .honesty-mini .playing-card { position: absolute; left: 0; top: 0; width: 44px !important; margin: 0 !important;
+        transform: scale(.4545) !important; transform-origin: 0 0; pointer-events: none; }
+    .patji-opponent-seat .honesty-score {
+        display: inline-flex; align-items: center; gap: 3px; margin-top: 2px; padding: 1px 7px; border-radius: 999px;
+        font-size: 8px; font-weight: 800; line-height: 1.5; white-space: nowrap;
+        color: #bbf7d0; background: rgba(6,78,59,.9); border: 1px solid #4ade80;
+    }
+    .honesty-score i { font-style: normal; font-size: 10px; line-height: 1; color: #fff; }
+    .honesty-score i.is-red { color: #fb7185; }
+}
+@keyframes honestyPop { from { opacity: 0; transform: translateY(8px) scale(.85); } to { opacity: 1; transform: none; } }
+/* Kejujuran HP: timer giliran pindah ke bawah avatar supaya tidak menimpa kartu */
+@media (max-width: 639px) {
+    .patji-opponent-seat:has(.honesty-over) .patji-opponent-avatar .turn-timer { top: auto; bottom: -9px; transform: translateX(-50%) scale(.85); z-index: 3; }
+}

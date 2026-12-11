@@ -73,10 +73,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function applyMusicVolume() {   // 100% = 0.5 supaya tidak menutupi efek suara
             if (musicGain) musicGain.gain.value = musicVol * 0.5;
         }
+        // Musik hanya jalan saat gameplay (view-game tampil), bukan di lobby / ruang tunggu
+        function isGameplayView() {
+            const g = document.getElementById('view-game');
+            return !!g && !g.classList.contains('hidden');
+        }
         async function updateMusic() {
             const AC = window.AudioContext || window.webkitAudioContext;
             if (!AC) return;
-            if (!musicEnabled || document.hidden) { if (musicCtx) musicCtx.suspend(); return; }
+            if (!musicEnabled || document.hidden || !isGameplayView()) { if (musicCtx) musicCtx.suspend(); return; }
             if (!musicCtx) {
                 musicCtx = new AC();
                 musicGain = musicCtx.createGain();
@@ -208,7 +213,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 icon: 'scale',
                 colorClass: 'skill-rare',
                 badgeColor: 'text-emerald-300',
-                shortDesc: 'Semua pemain bisa melihat kartu di tangan semua pemain selama 1 giliran. Ketahuan siapa yang kartunya ampas!'
+                shortDesc: 'Semua pemain bisa melihat kartu di tangan semua pemain selama 1 putaran penuh. Ketahuan siapa yang kartunya ampas!'
             },
             {
                 id: 'thief',
@@ -671,6 +676,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 window.goLobbyStep('home');
             }
             lucide.createIcons();
+            updateMusic();   // nyalakan musik saat masuk game, hentikan saat balik ke lobby / waiting
         }
 
         function escapeHTML(str) {
@@ -1773,8 +1779,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (skillId === 'honesty') {
                 playSound('skill');
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
-                showToast('KEJUJURAN! Semua kartu terbuka untuk semua pemain selama giliran ini!', 'barbar');
-                await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + 1 });
+                showToast('KEJUJURAN! Semua kartu terbuka untuk semua pemain selama 1 putaran!', 'barbar');
+                await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + gameState.players.length });
                 return;
             }
             // 9. PESULAP
@@ -2037,9 +2043,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             showToast(`${activePlayer.name} mengeluarkan SKILL IBLIS! Kartu pemain lain teracak!`, "barbar");
                         }
                         else if (skId === 'honesty') {
-                            botPendingExtra.honestyUntil = (gameState.turnCount || 1) + 1;
+                            botPendingExtra.honestyUntil = (gameState.turnCount || 1) + gameState.players.length;
                             gameState = { ...gameState, honestyUntil: botPendingExtra.honestyUntil };
-                            showToast(`${activePlayer.name} memakai KEJUJURAN! Semua kartu terbuka!`, "barbar");
+                            showToast(`${activePlayer.name} memakai KEJUJURAN! Semua kartu terbuka 1 putaran!`, "barbar");
                         } else if (skId === 'wizard') {
                             const cnt = {}; activePlayer.hand.forEach(c => cnt[c.suit] = (cnt[c.suit] || 0) + 1);
                             const suit = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
@@ -2515,9 +2521,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const SK_EMOJI = { shield: '🛡️', peek: '👁️', skip: '⏭️', reverse: '🔄', swap: '🔀', thief: '🎭', devil: '🔥', impostor: '🕵️', honesty: '⚖️', wizard: '🎩', god: '🌟' };
         let pendingEvt = null, lastEvtId = null, winBusy = false;
 
-        function rollHighSkillId() {   // As: Impostor 30 • Kejujuran 20 • Pencuri 26 • Iblis 11 • Pesulap 9 • Dewa 4 (%)
+        function rollHighSkillId() {   // As: Impostor 35 • Kejujuran 15 • Pencuri 26 • Iblis 11 • Pesulap 9 • Dewa 4 (%)
             const r = Math.random() * 100;
-            return r < 30 ? 'impostor' : r < 50 ? 'honesty' : r < 76 ? 'thief' : r < 87 ? 'devil' : r < 96 ? 'wizard' : 'god';
+            return r < 35 ? 'impostor' : r < 50 ? 'honesty' : r < 76 ? 'thief' : r < 87 ? 'devil' : r < 96 ? 'wizard' : 'god';
         }
         function makeEvt(type, skillId, player) {
             return { id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), ts: Date.now(), type, skillId, actorId: player.id, actorName: player.name };
@@ -2814,7 +2820,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             document.getElementById('btn-knock-casual').classList.toggle('hidden', gameState.status !== 'playing');
             { const left = (gameState.honestyUntil || 0) - (gameState.turnCount || 1), on = left > 0 && gameState.status === 'playing';
               let hp = document.getElementById('honesty-pill');
-              if (on) { if (!hp) { hp = document.createElement('div'); hp.id = 'honesty-pill'; (document.getElementById('table-arena') || document.body).appendChild(hp); } hp.textContent = '⚖️ Kejujuran — kartu terbuka giliran ini'; }
+              if (on) { if (!hp) { hp = document.createElement('div'); hp.id = 'honesty-pill'; (document.getElementById('table-arena') || document.body).appendChild(hp); } hp.textContent = '⚖️ Kejujuran aktif — kartu terbuka 1 putaran'; }
               else if (hp) hp.remove(); }
             { const kb = document.getElementById('btn-knock-casual'), mk = gameState.players.find(p => p.id === currentUser.uid);
               const blocked = !!(mk && mk.hand.length > 4), off = !isMyTurn; kb.disabled = off;
@@ -2873,8 +2879,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 ).join('');
 
                 const oppHasRing = !!(opp.avatar && opp.avatar.ring);
+                // Kejujuran (tampilan HP): kartu muncul di atas avatar + chip skor di bawah nama
+                const honestyOver = honestyOn ? `<div class="honesty-over">${opp.hand.map(c => `<span class="honesty-mini">${renderCardHTML(c, { size: 'small' })}</span>`).join('')}</div>` : '';
+                const honestyScore = honestyOn ? (() => { const ev = calculateRemi41Score(opp.hand); const red = ev.bestSuit === 'H' || ev.bestSuit === 'D'; return `<span class="honesty-score">SKOR ${ev.score} <i class="${red ? 'is-red' : ''}">${ev.bestSuitSymbol}</i></span>`; })() : '';
                                 slotEl.innerHTML = `
                     <div class="patji-opponent-seat patji-pbox ${isOppTurn ? 'is-turn' : ''} flex flex-col items-center">
+                        ${honestyOver}
                         <div class="patji-opponent-avatar relative mb-1.5">
                             <span class="turn-timer hidden" data-timer-uid="${escapeHTML(opp.id)}"><i data-lucide="timer" class="w-3 h-3"></i><b>0s</b></span>
                             ${oppHasRing ? '<div class="patji-ring-spacer top"></div>' : ''}
@@ -2887,6 +2897,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         </div>
                         <div class="patji-opponent-meta flex flex-col items-center ${compactMode ? 'min-w-[86px]' : 'min-w-[108px] sm:min-w-[126px]'} shadow-xl">
                             <span class="patji-opponent-name text-[11px] sm:text-xs font-bold truncate max-w-[104px]">${escapeHTML(opp.name)}</span>
+                            ${honestyScore}
                             <div class="patji-opponent-cardbacks flex items-center justify-center pl-2 my-1">${cardBacks}</div>
                         </div>
                     </div>
