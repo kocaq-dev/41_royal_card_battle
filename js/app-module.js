@@ -452,6 +452,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const deckOptionsEl = document.getElementById('casual-deck-options');
             const soloSelect = document.getElementById('solo-bot-count');
             const createRoomLabel = document.getElementById('label-create-room');
+            const prevBotCount = soloSelect.value;   // pilihan jumlah bot jangan ke-reset tiap UI diperbarui
 
             if (selectedVariant === 'casual') {
                 casualBtn.className = "p-3 rounded-2xl border-2 border-emerald-400 bg-emerald-950/55 text-left transition";
@@ -482,11 +483,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 btnD2.className = "px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white transition";
                 btnD1.className = "px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-400 hover:text-white transition";
                 soloSelect.innerHTML = `
+                    <option value="1">1 Bot (2P)</option>
+                    <option value="2">2 Bot (3P)</option>
+                    <option value="3">3 Bot (4P)</option>
+                    <option value="4">4 Bot (5P)</option>
                     <option value="5">5 Bot (6P)</option>
+                    <option value="6">6 Bot (7P)</option>
                     <option value="7" selected>7 Bot (8P)</option>
                 `;
                 createRoomLabel.textContent = "Create Room";
             }
+
+            if ([...soloSelect.options].some(o => o.value === prevBotCount)) soloSelect.value = prevBotCount;
 
             // Sinkronisasi tampilan tombol di Step 4B (Create Room)
             const rCasual = document.getElementById('room-variant-casual');
@@ -1235,9 +1243,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         <div class="gx-back"><span>✦</span></div>
                         <div class="gx-front pskill ${sk.rarity}" style="--accent:${sk.accent}">
                             <span class="pskill-rar">${sk.rarityLabel}</span>
-                            <div class="pskill-ic"><svg class="pskill-ico" style="width:52%" aria-hidden="true"><use href="#${sk.iconId}"/></svg></div>
-                            <div><h4 class="pskill-nm">${sk.name}</h4>
-                            <p class="text-[10px] text-slate-200/90 leading-snug mt-0.5">${sk.shortDesc}</p></div>
+                            <div class="pskill-ic"><svg class="pskill-ico" style="width:68%" aria-hidden="true"><use href="#${sk.iconId}"/></svg></div>
+                            <div><h4 class="pskill-nm">${sk.name}</h4></div>
                         </div>
                     </div>
                 </button>`).join('');
@@ -1628,7 +1635,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const newHand = wizardHand(meNow.hand, suit);
                 const players = consumeMySkill(gameState.players, meNow.id, skillIndex).map(p => p.id === meNow.id ? { ...p, hand: newHand } : p);
                 const sc = bestHandScore(newHand), su = SUITS.find(x => x.id === suit);
-                playSound('skill'); showToast(`PESULAP! Semua kartumu berubah jadi ${su.symbol} ${su.name}! Skor terbaik: ${sc}`, 'barbar');
+                playSound('skill'); 
                 ui.modal.classList.add('hidden'); isPausedForModal = false;
                 await saveGameStateUpdate({ players, turnDeadline: Date.now() + getTurnDurationMs() });
             });
@@ -1662,7 +1669,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     if (gameState.status !== 'playing' || !act || act.id !== currentUser.uid || gameState.turnPhase !== 'draw') return cancelSkillModal(ui);
                     const players = buildGodResult(gameState.players, currentUser.uid, picked, skillIndex);
                     if (!players) return cancelSkillModal(ui);
-                    playSound('skill'); showToast('DEWA! Kamu mengambil 4 kartu terbaik, sisanya dibagi acak!', 'barbar');
+                    playSound('skill'); 
                     ui.modal.classList.add('hidden'); isPausedForModal = false;
                     await saveGameStateUpdate({ players, turnDeadline: Date.now() + getTurnDurationMs() });
                 };
@@ -1691,7 +1698,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 updatedPlayers = updatedPlayers.map(p =>
                     p.id === myPlayer.id ? { ...p, shieldTurns: 2 } : p
                 );
-                showToast("Perisai Berlindung aktif untuk 2 putaran!", "barbar");
                 await saveGameStateUpdate({ players: updatedPlayers });
                 return;
             }
@@ -1701,8 +1707,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 playSound('skill');
                 const skippedIdx = getNextTurnIndex(gameState.turnIndex, 1);
                 const skippedPlayer = gameState.players[skippedIdx];
+                if (pendingEvt) { pendingEvt.targetName = skippedPlayer.name; pendingEvt.targetId = skippedPlayer.id; }
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
-                showToast(`Skill SKIP! Giliran ${skippedPlayer.name} dilewati!`, "barbar");
 
                 if (gameState.turnPhase === 'discard') {
                     const discardIdx = (selectedCardIndex !== null && selectedCardIndex < myPlayer.hand.length)
@@ -1735,7 +1741,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 playSound('skill');
                 const newDir = (gameState.direction || 1) * -1;
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
-                showToast(`Skill REVERSE! Arah giliran berbalik ${newDir === 1 ? 'Searah Jarum Jam' : 'Berlawanan Jarum Jam'}!`, "barbar");
                 await saveGameStateUpdate({ players: updatedPlayers, direction: newDir });
                 return;
             }
@@ -1770,7 +1775,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     return { ...p, hand: pool.splice(0, count) };
                 });
 
-                showToast("SKILL IBLIS! Kartu pemain lain dikocok ulang!", "barbar");
                 await saveGameStateUpdate({ players: updatedPlayers });
                 return;
             }
@@ -1779,7 +1783,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (skillId === 'honesty') {
                 playSound('skill');
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
-                showToast('KEJUJURAN! Semua kartu terbuka untuk semua pemain selama 1 putaran!', 'barbar');
                 await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + gameState.players.length });
                 return;
             }
@@ -1894,7 +1897,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 Selesai Melihat
                             </button>
                         `;
-                        document.getElementById('btn-done-peek').onclick = closeModal;
+                        const peekBtn = document.getElementById('btn-done-peek');
+                        let peekLeft = 10, peekTimer = null;
+                        const showLeft = () => { peekBtn.textContent = `Selesai Melihat (${peekLeft})`; };
+                        const closePeek = () => { clearInterval(peekTimer); closeModal(); };
+                        showLeft();
+                        peekTimer = setInterval(() => {
+                            if (modal.classList.contains('hidden')) { clearInterval(peekTimer); return; }
+                            if (skpBusy) return;   // hitung mundur mulai setelah popup skill hilang
+                            peekLeft--; showLeft();
+                            if (peekLeft <= 0) closePeek();
+                        }, 1000);
+                        peekBtn.onclick = closePeek;
+                        document.getElementById('btn-close-skill-action').onclick = closePeek;
                     } else if (skillMeta.id === 'impostor') {
                         const me = gameState.players.find(p => p.id === currentUser.uid);
                         const deal = me && targetPlayer.hand.length ? pickImpostorDeal(me.hand, targetPlayer.hand) : null;
@@ -1973,7 +1988,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                         saveGameStateUpdate(freshDeadline()); return;
                                     }
                                     playSound('skill');
-                                    showToast(`Berhasil mencuri kartu dari ${targetPlayer.name}!`, "barbar");
                                     modal.classList.add('hidden');
                                     isPausedForModal = false;
                                     await saveGameStateUpdate({ players: updatedPlayers, ...freshDeadline() });
@@ -2026,10 +2040,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         let newDir = gameState.direction || 1;
                         if (skId === 'shield') {
                             botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, shieldTurns: 2 } : p);
-                            showToast(`${activePlayer.name} mengaktifkan Perisai Berlindung!`, "barbar");
                         } else if (skId === 'reverse') {
                             newDir *= -1;
-                            showToast(`${activePlayer.name} memakai REVERSE! Arah berbalik!`, "barbar");
                             triggerReverseFlashEffect();   // arah bot langsung ditulis ke gameState, jadi deteksi prevDir tidak akan memicu efek
                         } else if (skId === 'devil') {
                             const pool = [];
@@ -2040,17 +2052,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 if (p.shieldTurns > 0) return { ...p, shieldTurns: 0 };
                                 return { ...p, hand: pool.splice(0, p.hand.length) };
                             });
-                            showToast(`${activePlayer.name} mengeluarkan SKILL IBLIS! Kartu pemain lain teracak!`, "barbar");
                         }
                         else if (skId === 'honesty') {
                             botPendingExtra.honestyUntil = (gameState.turnCount || 1) + gameState.players.length;
                             gameState = { ...gameState, honestyUntil: botPendingExtra.honestyUntil };
-                            showToast(`${activePlayer.name} memakai KEJUJURAN! Semua kartu terbuka 1 putaran!`, "barbar");
                         } else if (skId === 'wizard') {
                             const cnt = {}; activePlayer.hand.forEach(c => cnt[c.suit] = (cnt[c.suit] || 0) + 1);
                             const suit = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
                             botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, hand: wizardHand(p.hand, suit) } : p);
-                            showToast(`${activePlayer.name} memakai PESULAP! Semua kartunya berubah jenis!`, "barbar");
                         } else if (skId === 'impostor') {
                             const foes = botPlayers.filter(p => p.id !== activePlayer.id);
                             const foe = foes[Math.floor(Math.random() * foes.length)];
@@ -2067,7 +2076,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                             if (p.id === foe.id) return { ...p, hand: p.hand.map(c => c.id === deal.take.id ? deal.give : c) };
                                             return p;
                                         });
-                                        showToast(`${activePlayer.name} memakai KARTU IMPOSTOR pada ${foe.name}!`, "barbar");
                                     }
                                 }
                             }
@@ -2076,10 +2084,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             if (targets.length && actor) {
                                 const pick = bestGodPick([...actor.hand, ...targets.flatMap(p => p.hand)]);
                                 const res = pick && buildGodResult(botPlayers.map(p => p.id === activePlayer.id ? { ...p, skills: ['god', ...(p.skills || [])] } : p), activePlayer.id, pick.ids, 0);
-                                if (res) { botPlayers = res.map(p => p.id === activePlayer.id ? { ...p, skills: (activePlayer.skills || []).slice(1) } : p); showToast(`${activePlayer.name} memakai DEWA! Kartu seisi meja diacak!`, "barbar"); }
+                                if (res) { botPlayers = res.map(p => p.id === activePlayer.id ? { ...p, skills: (activePlayer.skills || []).slice(1) } : p); }
                             }
                         }
                         gameState = { ...gameState, players: botPlayers, direction: newDir };
+                        // gameState sudah diubah di atas, jadi event popup harus dititipkan langsung (skip/peek/thief bot belum ada efeknya)
+                        if (!['skip', 'peek', 'thief'].includes(skId)) botPendingExtra.lastEvent = pendingEvt;
+                        pendingEvt = null;
                     }
 
                     const takeable = getAvailableTakeableDiscard();
@@ -2099,7 +2110,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 ? BARBAR_SKILLS.filter(s => s.rarity !== 'common')
                                 : BARBAR_SKILLS.filter(s => s.rarity === 'common');
                             const picked = drawnCard.rank === 'A' ? getSkillMeta(rollHighSkillId()) : pool[Math.floor(Math.random() * pool.length)];
-                            pendingEvt = makeEvt('got', picked.id, activePlayer);
+                            if (!botPendingExtra.lastEvent) pendingEvt = makeEvt('got', picked.id, activePlayer);   // jangan menimpa popup pemakaian
                             botSkills.push(picked.id);
                             
                         }
@@ -2609,10 +2620,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             let o = document.getElementById('skp');
             if (!o) {
                 o = document.createElement('div'); o.id = 'skp'; o.setAttribute('role', 'status'); o.setAttribute('aria-live', 'polite');
-                o.innerHTML = '<div class="skp-box"><div class="skp-who"></div><div class="skp-verb">memakai</div><div class="skp-card pskill"><span class="skp-rar"></span><div class="skp-ic"><svg class="skp-ico"><use href="#skill-skip"/></svg></div><b class="skp-nm"></b></div><div class="skp-tgt"></div></div>';
+                o.innerHTML = '<div class="skp-box"><div class="skp-p skp-user"></div><div class="skp-card pskill"><span class="skp-rar"></span><div class="skp-ic"><svg class="skp-ico"><use href="#skill-skip"/></svg></div><b class="skp-nm"></b></div><div class="skp-p skp-target"></div></div>';
                 document.body.appendChild(o);
             }
             return o;
+        }
+        // Profil di samping kartu: USER (pemakai) & TARGET (hanya untuk skill ke 1 pemain)
+        function skpProfile(box, label, id, name) {
+            box.textContent = '';
+            box.style.visibility = id ? '' : 'hidden';   // tetap makan tempat supaya kartu selalu di tengah
+            if (!id) return;
+            const p = ((gameState && gameState.players) || []).find(x => x.id === id);
+            box.innerHTML = renderAvatarSVG(p && p.avatar, 'skp-av') + `<b class="skp-pname">${escapeHTML((p && p.name) || name || '')}</b><span class="skp-tag">${label}</span>`;
         }
         function showSkillPop(e, mine) { skpQueue.push({ e, mine }); if (!skpBusy) skpNext(); }
         function skpNext() {
@@ -2620,13 +2639,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (!it) { skpBusy = false; return; }
             skpBusy = true;
             const { e, mine } = it, m = getSkillMeta(e.skillId), o = skpEl(), $ = s => o.querySelector(s);
-            $('.skp-who').textContent = mine ? 'Kamu' : e.actorName;
             const c = $('.skp-card'); c.className = 'skp-card pskill ' + m.rarity; c.style.setProperty('--accent', m.accent);
             $('.skp-rar').textContent = (RAR[m.rarity] || {}).label || m.rarity;
             $('.skp-nm').textContent = m.name;
             c.querySelector('use').setAttribute('href', '#' + m.iconId);
-            const t = $('.skp-tgt'); t.textContent = '';
-            if (e.targetName) { t.append('menargetkan '); const b = document.createElement('b'); b.textContent = e.targetName; t.append(b); }
+            skpProfile($('.skp-user'), 'USER', e.actorId, e.actorName);
+            skpProfile($('.skp-target'), 'TARGET', e.targetId, e.targetName);
             o.classList.remove('on'); void o.offsetWidth; o.classList.add('on');
             setTimeout(() => { o.classList.remove('on'); setTimeout(skpNext, 300); }, (m.rarity === 'legendary' || m.rarity === 'mythic') ? 3300 : 2500);
         }
@@ -3191,7 +3209,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             lucide.createIcons();
         };
         window.closeAvatarModal = () => document.getElementById('modal-avatar').classList.add('hidden');
-        window.openRulesModal = () => { document.getElementById('modal-rules').classList.remove('hidden'); lucide.createIcons(); };
+        window.showRulesPage = (skill) => {
+            document.getElementById('rules-main').classList.toggle('hidden', skill);
+            document.getElementById('rules-skill').classList.toggle('hidden', !skill);
+            document.getElementById('modal-rules').scrollTop = 0;
+        };
+        window.openRulesModal = () => { window.showRulesPage(false); document.getElementById('modal-rules').classList.remove('hidden'); lucide.createIcons(); };
         window.closeRulesModal = () => document.getElementById('modal-rules').classList.add('hidden');
 
         function updateGenderButtonsUI(gender) {
