@@ -52,18 +52,55 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const SETTINGS_KEY = 'card41_settings_v1';
         let soundEnabled = true, sfxVol = 1;
         let voiceEnabled = true, voiceVol = 1;
+        let musicEnabled = true, musicVol = 0.6;
         try {
             const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
             if (saved) {
                 if (typeof saved.sfxOn === 'boolean') soundEnabled = saved.sfxOn;
                 if (typeof saved.voiceOn === 'boolean') voiceEnabled = saved.voiceOn;
+                if (typeof saved.musicOn === 'boolean') musicEnabled = saved.musicOn;
+                if (Number.isFinite(saved.musicVol)) musicVol = Math.min(1, Math.max(0, saved.musicVol));
                 if (Number.isFinite(saved.sfxVol)) sfxVol = Math.min(1, Math.max(0, saved.sfxVol));
                 if (Number.isFinite(saved.voiceVol)) voiceVol = Math.min(1, Math.max(0, saved.voiceVol));
             }
         } catch (e) {}
         function saveSettings() {
-            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol })); } catch (e) {}
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol, musicOn: musicEnabled, musicVol })); } catch (e) {}
         }
+        // ---- Musik latar (loop tanpa jeda lewat Web Audio) ----
+        const MUSIC_URL = 'assets/sfx/bgm-festival.mp3';
+        let musicCtx = null, musicGain = null, musicLoading = false, musicStarted = false;
+        function applyMusicVolume() {   // 100% = 0.5 supaya tidak menutupi efek suara
+            if (musicGain) musicGain.gain.value = musicVol * 0.5;
+        }
+        async function updateMusic() {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            if (!musicEnabled || document.hidden) { if (musicCtx) musicCtx.suspend(); return; }
+            if (!musicCtx) {
+                musicCtx = new AC();
+                musicGain = musicCtx.createGain();
+                musicGain.connect(musicCtx.destination);
+                applyMusicVolume();
+            }
+            musicCtx.resume().catch(() => {});
+            if (musicStarted || musicLoading) return;
+            musicLoading = true;
+            try {
+                const data = await (await fetch(MUSIC_URL)).arrayBuffer();
+                const source = musicCtx.createBufferSource();
+                source.buffer = await new Promise((ok, fail) => musicCtx.decodeAudioData(data, ok, fail));
+                source.loop = true;
+                source.connect(musicGain);
+                source.start();
+                musicStarted = true;
+            } catch (e) { console.warn('Musik latar gagal dimuat:', e); }
+            musicLoading = false;
+        }
+        // Browser baru mengizinkan suara setelah ada klik / sentuhan pertama
+        ['click', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, updateMusic, true));
+        document.addEventListener('visibilitychange', () => { if (musicCtx) updateMusic(); });
+
         let synth = null;
         function applySfxVolume() {   // 100% = -10 dB (sama seperti sebelumnya); 0% = senyap
             if (synth) synth.volume.value = sfxVol <= 0 ? -100 : -10 + 20 * Math.log10(sfxVol);
@@ -3217,15 +3254,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         document.getElementById('btn-cancel-knock').onclick = () => document.getElementById('modal-knock-confirm').classList.add('hidden');
         document.getElementById('btn-confirm-knock').onclick = executeCasualKnockStop;
 
-        // ---- Jendela Pengaturan (gerigi di pojok kanan atas) ----
+        // ---- Jendela Pengaturan (gerigi di lobby & di arena) ----
         (function initSettingsModal() {
             const modal = document.getElementById('modal-settings');
             const sfxOn = document.getElementById('set-sfx-on'), sfxRange = document.getElementById('set-sfx-vol');
             const voiceOn = document.getElementById('set-voice-on'), voiceRange = document.getElementById('set-voice-vol');
             const rowSfx = document.getElementById('row-sfx'), rowVoice = document.getElementById('row-voice');
+            const musicOn = document.getElementById('set-music-on'), musicRange = document.getElementById('set-music-vol');
+            const rowMusic = document.getElementById('row-music');
             if (!modal || !sfxOn) return;
 
             function syncUI() {
+                musicOn.checked = musicEnabled;   musicRange.value = Math.round(musicVol * 100);
+                rowMusic.classList.toggle('is-off', !musicEnabled);
                 sfxOn.checked = soundEnabled;     sfxRange.value = Math.round(sfxVol * 100);
                 voiceOn.checked = voiceEnabled;   voiceRange.value = Math.round(voiceVol * 100);
                 rowSfx.classList.toggle('is-off', !soundEnabled);
@@ -3239,6 +3280,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const close = () => modal.classList.add('hidden');
 
             document.getElementById('btn-settings').onclick = open;
+            document.getElementById('btn-settings-lobby').onclick = open;
+            musicOn.addEventListener('change', () => { musicEnabled = musicOn.checked; saveSettings(); syncUI(); updateMusic(); });
+            musicRange.addEventListener('input', () => { musicVol = musicRange.value / 100; applyMusicVolume(); saveSettings(); });
             document.getElementById('btn-close-settings').onclick = close;
             document.getElementById('btn-done-settings').onclick = close;
             modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });

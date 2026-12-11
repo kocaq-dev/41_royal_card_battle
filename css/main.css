@@ -2048,21 +2048,31 @@
   box-shadow:none !important; border-radius:0 !important; overflow:visible !important; line-height:0;
 }
 #modal-rules > div.rules-img-box::before,#modal-rules > div.rules-img-box::after{display:none !important}
-#modal-rules .rules-img-box img{
+#modal-rules .rules-img-box > img{
   display:block; width:auto; height:auto; max-width:92vw; max-height:92vh;
   border-radius:14px; box-shadow:0 14px 40px rgba(0,0,0,.6); user-select:none;
 }
-/* area tombol hijau "SIAP BERMAIN!" di dalam gambar */
+/* tombol "SIAP BERMAIN!" — gambar terpisah, efeknya sama seperti tombol lobby */
 #modal-rules .rules-img-ok{
-  position:absolute; left:24%; width:52%; bottom:2.4%; height:5.4%;
-  background:transparent; border:0; cursor:pointer; border-radius:30px;
+  position:absolute; left:23.34%; top:92.32%; line-height:0; border-radius:30px; cursor:pointer;
+  -webkit-tap-highlight-color:transparent; transition:transform .2s cubic-bezier(.2,.9,.3,1.3),filter .2s;
+  animation:siapPulse 2.6s ease-in-out infinite;
 }
+#modal-rules .rules-img-ok img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+@keyframes siapPulse{0%,100%{filter:drop-shadow(0 3px 4px rgba(60,35,0,.35)) drop-shadow(0 0 0 rgba(255,200,80,0))}50%{filter:drop-shadow(0 3px 4px rgba(60,35,0,.35)) drop-shadow(0 0 10px rgba(255,180,40,.9))}}
+#modal-rules .rules-img-ok:hover{animation:none;transform:translateY(-4px) scale(1.035);filter:drop-shadow(0 8px 8px rgba(60,35,0,.4)) brightness(1.08)}
+#modal-rules .rules-img-ok:active{animation:none;transform:translateY(1px) scale(.97);filter:drop-shadow(0 1px 2px rgba(60,35,0,.4)) brightness(.95)}
+#modal-rules .rules-img-ok:focus-visible{outline:3px solid #ffe08a;outline-offset:3px}
+#modal-rules .rules-img-ok::before{content:"";position:absolute;inset:8% 6%;border-radius:999px;pointer-events:none;opacity:0;
+  background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.42) 50%,transparent 60%);background-size:260% 100%;background-position:130% 0}
+#modal-rules .rules-img-ok:hover::before{opacity:1;animation:stageShine .75s ease-out}
+@media(prefers-reduced-motion:reduce){#modal-rules .rules-img-ok{animation:none}}
 
 /* Badge skor: angka & simbol sama besar, rata tengah */
 #my-best-suit-label{line-height:1}
 #my-live-score,#my-best-suit-label{display:inline-flex;align-items:center}
 
-#modal-rules .rules-img-ok{width:52% !important;padding:0 !important;background:transparent !important;box-shadow:none !important;border:0 !important}
+#modal-rules .rules-img-ok{width:53.22% !important;padding:0 !important;background:transparent !important;box-shadow:none !important;border:0 !important}
 
 /* =========================================================
    GAME HUD v1.0 — header dilepas, tombol melayang di pojok kanan atas
@@ -2308,3 +2318,44 @@
 /* RING BANNER di kursi lawan: ruang kosong atas/bawah avatar (proporsional ukuran avatar) supaya ring tidak menimpa nama */
 .patji-ring-spacer{width:100%;aspect-ratio:100/22;pointer-events:none}
 .patji-ring-spacer.top{aspect-ratio:100/8}
+
+/* =========================================================
+   HP v1.4 — tombol pojok tidak menimpa kursi lawan, profil jadi kotak kecil di kiri kartu
+   ========================================================= */
+@media (max-width:639px){
+  /* beri ruang untuk 3 tombol bulat di atas baris lawan */
+  #view-game #seat-rail{padding-top:calc(60px + env(safe-area-inset-top, 0px))}
+
+  #view-game .patji-player-hud{
+    display:grid;
+    grid-template-columns:84px minmax(0,1fr);
+    grid-template-areas:"actions actions" "profile hand" "skill skill";
+    column-gap:6px; row-gap:6px; align-items:center;
+  }
+  #view-game .patji-center-panel{display:contents}
+  #view-game .patji-center-panel > .w-full.flex.flex-wrap{grid-area:actions;margin-bottom:0}
+  #view-game #btn-knock-casual,#view-game #btn-discard-selected{min-width:6.25rem;padding-left:10px;padding-right:10px}
+  #view-game #my-hand-container{
+    grid-area:hand; width:100%; min-width:0; padding:8px 4px !important; gap:3px !important; overflow:visible;
+  }
+  #view-game #my-hand-container .playing-card{width:calc((100vw - 136px) / 4) !important;max-width:84px;min-width:0;flex:0 1 auto}
+  #view-game #my-hand-container:has(.playing-card:nth-child(5)) .playing-card{width:calc((100vw - 140px) / 5) !important}
+
+  #view-game .patji-profile-panel{
+    grid-area:profile; align-self:center; width:84px; min-height:95px !important; padding:8px 4px 6px !important;
+    flex-direction:column; justify-content:center; gap:0; border-radius:20px !important;
+  }
+  #view-game .patji-profile-panel::before,#view-game .patji-profile-panel::after{top:9px;left:11px}
+  #view-game .patji-profile-panel::after{left:auto;right:11px}
+  #view-game .patji-player-identity{width:100%;min-width:0;gap:3px}
+  #view-game #my-avatar-badge{width:46px;height:46px;padding:2px}
+  #view-game #my-avatar-badge > svg{width:100% !important;height:100% !important}
+  #view-game #my-avatar-badge.has-ring{margin:4px 0 11px}
+  #view-game #my-display-name{font-size:10px !important;line-height:1.2}
+  #view-game .patji-player-status-row{margin-top:0}
+  #view-game #my-turn-timer{top:-12px}
+
+  /* kartu skill (mode Barbar) pindah ke baris sendiri di bawah kartu */
+  #view-game #my-skill-dock-mobile{grid-area:skill;justify-self:center}
+  #view-game #my-skill-dock-mobile .skill-slot-card{width:58px}
+}

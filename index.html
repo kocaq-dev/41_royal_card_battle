@@ -56,6 +56,7 @@
                 <div class="stage-top-right">
                     <span class="stage-status"><span id="connection-status"><span class="patji-status-dot"></span> Offline</span></span>
                     <button type="button" class="stage-round" onclick="openRulesModal()" aria-label="Panduan" title="Panduan"><i data-lucide="book-open"></i></button>
+                    <button type="button" id="btn-settings-lobby" class="stage-round" aria-label="Pengaturan" title="Pengaturan"><i data-lucide="settings"></i></button>
                 </div>
             </header>
 
@@ -719,6 +720,17 @@
 
             <div class="settings-group-title">Suara</div>
 
+            <div class="settings-row" id="row-music">
+                <div class="settings-row-top">
+                    <i data-lucide="music" class="settings-ico"></i>
+                    <div class="settings-label">
+                        <b>Musik Latar</b>
+                    </div>
+                    <label class="set-switch"><input type="checkbox" id="set-music-on" checked><span class="set-track"></span></label>
+                </div>
+                <input type="range" id="set-music-vol" class="set-range" min="0" max="100" step="5" value="60" aria-label="Volume musik latar">
+            </div>
+
             <div class="settings-row" id="row-sfx">
                 <div class="settings-row-top">
                     <i data-lucide="volume-2" class="settings-ico"></i>
@@ -749,7 +761,7 @@
     <div id="modal-rules" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" onclick="if(event.target===this)closeRulesModal()">
         <div class="rules-img-box">
             <img src="assets/ui/panduan.webp" alt="Panduan 41: Card Royal — Battle &amp; Skill Barbar" draggable="false">
-            <button type="button" class="rules-img-ok" onclick="closeRulesModal();" aria-label="Siap bermain"></button>
+            <button type="button" class="rules-img-ok" onclick="closeRulesModal();" aria-label="Siap bermain"><img src="assets/ui/btn-siap.webp" alt="" draggable="false"></button>
         </div>
     </div>
 
@@ -805,5 +817,15 @@
 function toggleStageJoin(){var p=document.getElementById('stage-join-panel');if(!p)return;p.classList.toggle('hidden');if(!p.classList.contains('hidden')){var i=document.getElementById('quick-join-input');if(i)setTimeout(function(){i.focus()},60);if(window.lucide)lucide.createIcons();}}
 (function(){var n=0,t=setInterval(function(){var i=document.getElementById('quick-join-input'),p=document.getElementById('stage-join-panel');if(i&&p&&i.value){p.classList.remove('hidden');clearInterval(t)}if(++n>40)clearInterval(t)},400)})();
 </script>
+    <!-- HP: kartu skill dikeluarkan dari kotak profil supaya kotaknya tetap kecil -->
+    <script>
+    (function(){
+        var dock=document.getElementById('my-skill-dock-mobile'), panel=document.querySelector('.patji-profile-panel'),
+            hud=document.querySelector('.patji-player-hud'), mq=window.matchMedia('(max-width:639px)');
+        if(!dock||!panel||!hud) return;
+        function place(){ (mq.matches?hud:panel).appendChild(dock); }
+        mq.addEventListener('change',place); place();
+    })();
+    </script>
 </body>
 </html>
