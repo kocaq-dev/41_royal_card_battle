@@ -15,6 +15,7 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/avatar.css">
     <link rel="stylesheet" href="vfx/vfx.css">
 </head>
 <body class="min-h-screen flex flex-col">
@@ -444,11 +445,8 @@
                         <ellipse cx="200" cy="100" rx="178" ry="84" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="8 8" />
                     </svg>
 
-                    <!-- Label arah putaran diturunkan ke area bawah bagian dalam meja -->
-                    <div id="table-direction-label" class="table-direction-label absolute bottom-5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/40 border border-amber-300/30 text-[9px] sm:text-[10px] uppercase tracking-widest text-amber-300/90 font-bold flex items-center gap-1.5 pointer-events-none whitespace-nowrap transition-all z-30">
-                        <i data-lucide="rotate-cw" class="w-3 h-3"></i>
-                        <span>Searah Jarum Jam</span>
-                    </div>
+                    <!-- Panah arah putaran, mengikuti lengkung meja -->
+                    <div id="table-direction-arrows" class="table-direction-arrows" role="img" aria-label="Searah jarum jam"><svg></svg></div>
 
                     <!-- Banner Animasi Singkat Saat REVERSE Diaktifkan (Tidak menghalangi kartu) -->
                     <div id="reverse-overlay-flash" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center z-40">
@@ -756,28 +754,30 @@
     </div>
 
     <!-- =========================================================
-         MODAL STUDIO AVATAR
+         MODAL CUSTOM KARAKTER
     ========================================================== -->
     <div id="modal-avatar" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl my-auto">
+        <div class="av-shell bg-slate-900 border border-amber-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl my-auto">
             <div class="flex items-center justify-between pb-3 border-b border-slate-800">
                 <h3 class="font-display text-xl font-bold text-amber-400 flex items-center gap-2">
                     <i data-lucide="palette" class="w-5 h-5"></i>
-                    <span>Studio Avatar Pemain</span>
+                    <span>Custom Karakter</span>
                 </h3>
                 <button onclick="closeAvatarModal()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
-            <div class="py-4 flex flex-col items-center bg-slate-950/60 rounded-2xl border border-slate-800/80 my-3">
-                <div id="avatar-builder-preview" class="ring-4 ring-amber-400/60 rounded-full shadow-2xl mb-3"></div>
-                <button type="button" id="btn-randomize-avatar" class="px-3.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition">
-                    <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-                    <span>Acak Gaya Unik</span>
-                </button>
+            <div class="av-main">
+                <section class="av-stage">
+                    <canvas id="av-cv" width="480" height="504" aria-label="Pratinjau karakter"></canvas>
+                    <div id="av-bar"></div>
+                </section>
+                <section class="av-panel">
+                    <div id="av-tabs"></div>
+                    <div id="av-body"></div>
+                </section>
             </div>
-            <div id="avatar-builder-controls" class="space-y-3 max-h-[42vh] overflow-y-auto pr-1 text-xs"></div>
-            <div class="mt-5 pt-3 border-t border-slate-800 flex gap-2.5">
+            <div class="pt-3 border-t border-slate-800 flex gap-2.5">
                 <button type="button" id="btn-save-avatar" class="flex-1 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition">
                     <i data-lucide="check" class="w-4 h-4"></i>
                     <span>Simpan & Gunakan Avatar</span>
@@ -790,6 +790,7 @@
          LOGIKA LENGKAP KARTU PATJI + SINKRONISASI KELUAR PEMAIN
     ========================================================== -->
     <!-- Kartu.js: 52 kartu emblem (dipakai khusus mode BARBAR) -->
+    <script src="js/avatar.js"></script>
     <script src="js/app.js"></script>
     <script src="vfx/vfx.config.js"></script>
     <script src="vfx/core.js"></script>

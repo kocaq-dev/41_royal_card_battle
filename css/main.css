@@ -2209,7 +2209,7 @@
 }
 #view-game[data-table="hutan"] #felt-table-el::before {
     background-image: url("../assets/table/table-hutan.webp");
-    top: -0.88%; bottom: -8.77%; left: -1.23%; right: -1.23%;
+    top: 6.6%; bottom: -16.3%; left: -1.23%; right: -1.23%;
 }
 #view-game[data-table="setan"].casino-table {
     background:
@@ -2220,7 +2220,7 @@
 }
 #view-game[data-table="setan"] #felt-table-el::before {
     background-image: url("../assets/table/table-setan.webp");
-    top: -3.37%; bottom: -8.99%; left: -1.23%; right: -1.23%;
+    top: 4.6%; bottom: -17%; left: -1.23%; right: -1.23%;
 }
 #view-game[data-table="tongkrongan"].casino-table {
     background:
@@ -2231,7 +2231,7 @@
 }
 #view-game[data-table="tongkrongan"] #felt-table-el::before {
     background-image: url("../assets/table/table-tongkrongan.webp");
-    top: -0.66%; bottom: -8.75%; left: -1.23%; right: -1.23%;
+    top: 7.3%; bottom: -16.7%; left: -1.23%; right: -1.23%;
 }
 #view-game[data-table="kantor"].casino-table {
     background:
@@ -2242,7 +2242,7 @@
 }
 #view-game[data-table="kantor"] #felt-table-el::before {
     background-image: url("../assets/table/table-kantor.webp");
-    top: -0.33%; bottom: -8.72%; left: -1.23%; right: -1.23%;
+    top: 8.2%; bottom: -17.2%; left: -1.23%; right: -1.23%;
 }
 /* label arah putaran: naik ke dalam felt (di meja custom bagian bawah-dalamnya adalah rim) */
 #view-game[data-table]:not([data-table="royal"]) #table-direction-label { bottom: 17%; }
@@ -2256,3 +2256,55 @@
         top: max(0px, min(calc(var(--topz, 0px) - 31px), calc(var(--topz, 0px) + var(--tableH) - 2 * var(--sideh, 180px) - 20px)));
     }
 }
+
+
+/* Panah arah putaran di dalam felt (pengganti label teks) */
+#table-direction-arrows { position:absolute; inset:0; z-index:1; pointer-events:none; }
+#view-game #felt-table-el #table-direction-arrows > svg { width:100%; height:100%; overflow:visible; }
+#table-direction-arrows > svg { filter:drop-shadow(0 3px 3px rgba(0,0,0,.55)); }
+#table-direction-arrows path { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+#table-direction-arrows path.edge { stroke:#5a3307; }
+#table-direction-arrows path.fill { stroke:#fcd34d; }
+#table-direction-arrows path.edge.head { fill:#5a3307; }
+#table-direction-arrows path.fill.head { fill:#fcd34d; }
+#table-direction-arrows.is-direction-changing { animation:patjiArrowsFlip .8s ease; }
+@keyframes patjiArrowsFlip { 0% { transform:scaleX(-1); opacity:.2; } 100% { transform:scaleX(1); opacity:1; } }
+
+/* Badge status di kotak pemain: warna pekat supaya terbaca di latar krem maupun hijau */
+#my-shield-status, .patji-shield-badge { background:#075985 !important; border:1px solid #082f49 !important; color:#fff !important; }
+#my-bonus-pill { background:#6b21a8 !important; border-color:#3b0764 !important; color:#fff !important; }
+
+/* Fix: deskripsi skill di kartu gacha terbaca (tema terang modal menimpa warna jadi cokelat gelap) */
+#modal-gacha .gx-front.pskill p,
+#modal-gacha .gx-front.pskill p[class*="text-slate-"] {
+    color:#f8fafc !important;
+    font-size:clamp(11px,1.1vw,13px) !important;
+    line-height:1.3 !important;
+    font-weight:500;
+    text-align:center;
+    text-shadow:0 1px 2px rgba(0,0,0,.75);
+}
+#modal-gacha .gx-front.pskill .pskill-nm { color:#fff !important; text-shadow:0 1px 3px rgba(0,0,0,.7); }
+
+/* Panah arah putaran: gaya neon biru (menimpa gaya panah emas lama) */
+#table-direction-arrows > svg { filter:drop-shadow(0 0 2px rgba(0,150,255,.35)); }
+#table-direction-arrows image { opacity:.5; }
+
+/* RING BANNER: ring avatar boleh keluar dari kotak avatar, jadi wadah pratinjau tidak boleh memotongnya */
+.pre-avatar-preview,
+.patji-avatar-button #lobby-avatar-preview{overflow:visible}
+.pre-avatar-preview svg,
+.patji-avatar-button #lobby-avatar-preview svg{pointer-events:none}
+
+/* RING BANNER di profil pemain: nama diturunkan supaya tidak tertimpa ring (ring menjorok ±22% ke bawah) */
+.patji-avatar-frame.has-ring{margin-bottom:18px}
+@media (max-width:1279px){.patji-avatar-frame.has-ring{margin-bottom:15px}}
+@media (max-width:767px){.patji-avatar-frame.has-ring{margin-bottom:13px}}
+@media (min-width:768px) and (max-width:1279px){.patji-avatar-frame.has-ring{margin-bottom:22px}}
+@media (min-width:1280px){.patji-avatar-frame.has-ring{margin-bottom:calc((clamp(132px,9.4vw,178px) - 8px) * .22)}}
+/* Tulisan "Berlindung" & sejenisnya di profil sendiri disembunyikan (status perisai sudah ditandai ikon/aura) */
+#my-shield-status{display:none !important}
+
+/* RING BANNER di kursi lawan: ruang kosong atas/bawah avatar (proporsional ukuran avatar) supaya ring tidak menimpa nama */
+.patji-ring-spacer{width:100%;aspect-ratio:100/22;pointer-events:none}
+.patji-ring-spacer.top{aspect-ratio:100/8}

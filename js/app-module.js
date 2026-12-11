@@ -235,115 +235,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         // =========================================================
         // 4. AVATAR GENERATOR
         // =========================================================
-        const AVATAR_CONFIG = {
-            gender: [
-                { id: 'male', name: '♂ Pria' },
-                { id: 'female', name: '♀ Wanita' }
-            ],
-            bg: [
-                { id: 'amber', c1: '#f59e0b', c2: '#b45309' },
-                { id: 'emerald', c1: '#10b981', c2: '#047857' },
-                { id: 'sky', c1: '#0ea5e9', c2: '#0369a1' },
-                { id: 'rose', c1: '#f43f5e', c2: '#be123c' },
-                { id: 'violet', c1: '#8b5cf6', c2: '#5b21b6' },
-                { id: 'slate', c1: '#475569', c2: '#0f172a' }
-            ],
-            skin: ['#fde6d8', '#f5cba7', '#e0ac69', '#c68642', '#8d5524', '#5c3818'],
-            hairColor: ['#1e1b18', '#4a2c11', '#9a3412', '#eab308', '#dc2626', '#38bdf8', '#e2e8f0'],
-            shirt: ['#dc2626', '#2563eb', '#059669', '#d97706', '#7c3aed', '#1e293b', '#ec4899'],
-            hairStyle: [
-                { id: 'short', name: 'Rapi Pendek' },
-                { id: 'spiky', name: 'Jabrik' },
-                { id: 'bob', name: 'Bob Panjang' },
-                { id: 'bun', name: 'Sanggul' },
-                { id: 'cap', name: 'Topi Santai' },
-                { id: 'bald', name: 'Plontos' }
-            ],
-            eyes: [
-                { id: 'normal', name: 'Normal' },
-                { id: 'happy', name: 'Senyum' },
-                { id: 'wink', name: 'Kedip' },
-                { id: 'cool', name: 'Kacamata Hitam' },
-                { id: 'glasses', name: 'Kacamata Baca' }
-            ],
-            mouth: [
-                { id: 'smile', name: 'Senyum' },
-                { id: 'grin', name: 'Nyengir' },
-                { id: 'smirk', name: 'Miring PD' },
-                { id: 'wow', name: 'Kaget' },
-                { id: 'mustache', name: 'Berkumis' }
-            ],
-            acc: [
-                { id: 'none', name: 'Polos' },
-                { id: 'crown', name: 'Mahkota Raja' },
-                { id: 'headband', name: 'Ikat Kepala' },
-                { id: 'bowtie', name: 'Dasi Kupu' },
-                { id: 'earring', name: 'Anting Emas' }
-            ]
-        };
-
-        const DEFAULT_AVATAR = {
-            gender: 'male',
-            bg: 'amber', skin: '#f5cba7', hairColor: '#1e1b18', shirt: '#dc2626',
-            hairStyle: 'short', eyes: 'normal', mouth: 'smile', acc: 'none'
-        };
-
+        // Tampilan & aset avatar ada di js/avatar.js
+        const DEFAULT_AVATAR = window.PatjiAvatar.DEFAULT;
+        const renderAvatarSVG = window.PatjiAvatar.render;
         function loadSavedAvatar() {
             try {
                 const raw = localStorage.getItem('patji_custom_avatar');
-                if (raw) return { ...DEFAULT_AVATAR, ...JSON.parse(raw) };
+                if (raw) return window.PatjiAvatar.normalize(JSON.parse(raw));
             } catch (e) {}
-            return { ...DEFAULT_AVATAR };
+            return window.PatjiAvatar.normalize(DEFAULT_AVATAR);
         }
         function saveAvatarToLocal(av) {
             try { localStorage.setItem('patji_custom_avatar', JSON.stringify(av)); } catch (e) {}
         }
-        function generateRandomAvatar(seed = 0, forcedGender = null) {
-            const pick = (arr, i) => arr[(Math.floor(Math.random() * arr.length) + i) % arr.length];
-            const gender = forcedGender || pick(AVATAR_CONFIG.gender, seed).id;
-            const hairPool = gender === 'female'
-                ? AVATAR_CONFIG.hairStyle.filter(h => ['bob', 'bun', 'cap'].includes(h.id))
-                : AVATAR_CONFIG.hairStyle.filter(h => ['short', 'spiky', 'cap', 'bald'].includes(h.id));
-            const mouthPool = gender === 'female'
-                ? AVATAR_CONFIG.mouth.filter(m => m.id !== 'mustache')
-                : AVATAR_CONFIG.mouth;
-            return {
-                gender,
-                bg: pick(AVATAR_CONFIG.bg, seed).id,
-                skin: pick(AVATAR_CONFIG.skin, seed + 1),
-                hairColor: pick(AVATAR_CONFIG.hairColor, seed + 2),
-                shirt: pick(AVATAR_CONFIG.shirt, seed + 3),
-                hairStyle: pick(hairPool, seed + 4).id,
-                eyes: pick(AVATAR_CONFIG.eyes, seed + 5).id,
-                mouth: pick(mouthPool, seed + 6).id,
-                acc: pick(AVATAR_CONFIG.acc, seed + 7).id
-            };
-        }
-
-        const BOT_PRESET_AVATARS = [
-            { bg: 'emerald', skin: '#e0ac69', hairColor: '#e2e8f0', shirt: '#059669', hairStyle: 'cap', eyes: 'glasses', mouth: 'mustache', acc: 'none' },
-            { bg: 'rose', skin: '#fde6d8', hairColor: '#1e1b18', shirt: '#ec4899', hairStyle: 'bun', eyes: 'happy', mouth: 'smile', acc: 'earring' },
-            { bg: 'sky', skin: '#c68642', hairColor: '#1e1b18', shirt: '#2563eb', hairStyle: 'spiky', eyes: 'cool', mouth: 'smirk', acc: 'headband' },
-            { bg: 'violet', skin: '#f5cba7', hairColor: '#9a3412', shirt: '#7c3aed', hairStyle: 'bob', eyes: 'wink', mouth: 'grin', acc: 'bowtie' },
-            { bg: 'amber', skin: '#8d5524', hairColor: '#1e1b18', shirt: '#d97706', hairStyle: 'short', eyes: 'cool', mouth: 'grin', acc: 'crown' },
-            { bg: 'slate', skin: '#f5cba7', hairColor: '#38bdf8', shirt: '#1e293b', hairStyle: 'spiky', eyes: 'normal', mouth: 'smirk', acc: 'bowtie' },
-            { bg: 'rose', skin: '#e0ac69', hairColor: '#dc2626', shirt: '#be123c', hairStyle: 'bob', eyes: 'happy', mouth: 'smile', acc: 'earring' }
-        ];
-
-        const BOT_ROSTER = [
-            { name: 'Pak RT', avatar: BOT_PRESET_AVATARS[0] },
-            { name: 'Bu Tejo', avatar: BOT_PRESET_AVATARS[1] },
-            { name: 'Kang Asep', avatar: BOT_PRESET_AVATARS[2] },
-            { name: 'Mbak Sri', avatar: BOT_PRESET_AVATARS[3] },
-            { name: 'Mas Bro', avatar: BOT_PRESET_AVATARS[4] },
-            { name: 'Cak Lontong', avatar: BOT_PRESET_AVATARS[5] },
-            { name: 'Neng Geulis', avatar: BOT_PRESET_AVATARS[6] },
-            { name: 'Tante Saa', avatar: { gender: 'female', bg: 'rose', skin: '#f5cba7', hairColor: '#1e1b18', shirt: '#ec4899', hairStyle: 'bun', eyes: 'happy', mouth: 'smile', acc: 'earring' } },
-            { name: 'Tante Piru', avatar: { gender: 'female', bg: 'emerald', skin: '#e0ac69', hairColor: '#4a2c11', shirt: '#059669', hairStyle: 'bob', eyes: 'wink', mouth: 'grin', acc: 'earring' } },
-            { name: 'Tante Blue', avatar: { gender: 'female', bg: 'sky', skin: '#fde6d8', hairColor: '#38bdf8', shirt: '#2563eb', hairStyle: 'bob', eyes: 'cool', mouth: 'smile', acc: 'earring' } },
-            { name: 'Tante Tatum', avatar: { gender: 'female', bg: 'amber', skin: '#c68642', hairColor: '#9a3412', shirt: '#d97706', hairStyle: 'bun', eyes: 'happy', mouth: 'smirk', acc: 'earring' } },
-            { name: 'Tante Aura', avatar: { gender: 'female', bg: 'violet', skin: '#fde6d8', hairColor: '#e2e8f0', shirt: '#7c3aed', hairStyle: 'bob', eyes: 'wink', mouth: 'smile', acc: 'earring' } }
-        ];
+        const BOT_ROSTER = Object.entries(window.PatjiAvatar.BOTS).map(([name, avatar]) => ({ name, avatar }));
+        const BOT_PRESET_AVATARS = BOT_ROSTER.map(b => b.avatar);
         // Ambil bot acak dari roster (tidak memakai nama yang sudah dipakai).
         function pickBotsFromRoster(count, usedNames = []) {
             const pool = BOT_ROSTER.filter(b => !usedNames.includes(b.name));
@@ -355,37 +261,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         }
 
         let myAvatar = loadSavedAvatar();
-
-        function renderAvatarSVG(avData, sizeClass = "w-14 h-14", extraClass = "") {
-            const av = { ...DEFAULT_AVATAR, ...(avData || {}) };
-            const bgObj = AVATAR_CONFIG.bg.find(b => b.id === av.bg) || AVATAR_CONFIG.bg[0];
-            const uid = 'av_' + Math.random().toString(36).substring(2, 8);
-            const backHair = av.hairStyle === 'bob' ? `<path d="M24 44 C22 72, 26 84, 34 86 L66 86 C74 84, 78 72, 76 44 Z" fill="${av.hairColor}"/>` : '';
-            const shirtSVG = `<path d="M18 96 C20 76, 34 70, 50 70 C66 70, 80 76, 82 96 Z" fill="${av.shirt}"/><path d="M40 70 L50 82 L60 70" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2.5" stroke-linejoin="round"/>`;
-            const headSVG = `<rect x="43" y="60" width="14" height="14" rx="5" fill="${av.skin}"/><circle cx="27" cy="48" r="5" fill="${av.skin}"/><circle cx="73" cy="48" r="5" fill="${av.skin}"/><rect x="28" y="22" width="44" height="46" rx="22" fill="${av.skin}"/>`;
-            let frontHair = '';
-            if (av.hairStyle === 'short') frontHair = `<path d="M27 42 C26 22, 38 15, 52 16 C66 16, 74 24, 73 42 C70 30, 62 26, 48 27 C36 28, 30 33, 27 42 Z" fill="${av.hairColor}"/>`;
-            else if (av.hairStyle === 'spiky') frontHair = `<path d="M27 40 L25 25 L34 28 L38 14 L47 24 L53 12 L60 24 L69 16 L71 29 L75 26 L73 40 C68 29, 32 29, 27 40 Z" fill="${av.hairColor}"/>`;
-            else if (av.hairStyle === 'bob') frontHair = `<path d="M26 46 C25 21, 37 15, 50 15 C63 15, 75 21, 74 46 C71 31, 61 27, 50 27 C39 27, 29 31, 26 46 Z" fill="${av.hairColor}"/>`;
-            else if (av.hairStyle === 'bun') frontHair = `<circle cx="50" cy="13" r="10" fill="${av.hairColor}"/><path d="M27 41 C27 22, 38 16, 50 16 C62 16, 73 22, 73 41 C68 29, 32 29, 27 41 Z" fill="${av.hairColor}"/>`;
-            else if (av.hairStyle === 'cap') frontHair = `<path d="M27 36 C28 19, 40 15, 50 15 C60 15, 72 19, 73 36 Z" fill="${av.hairColor}"/><path d="M25 34 Q50 29 82 37 Q76 41 25 37 Z" fill="#0f172a"/>`;
-            let eyesSVG = `<circle cx="40" cy="45" r="3.2" fill="#0f172a"/><circle cx="60" cy="45" r="3.2" fill="#0f172a"/><circle cx="41" cy="44" r="1" fill="#ffffff"/><circle cx="61" cy="44" r="1" fill="#ffffff"/>`;
-            if (av.eyes === 'happy') eyesSVG = `<path d="M35 46 Q40 40 45 46" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/><path d="M55 46 Q60 40 65 46" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/>`;
-            else if (av.eyes === 'wink') eyesSVG = `<circle cx="40" cy="45" r="3.2" fill="#0f172a"/><circle cx="41" cy="44" r="1" fill="#ffffff"/><path d="M55 45 Q60 41 65 45" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/>`;
-            else if (av.eyes === 'cool') eyesSVG = `<rect x="31" y="40" width="16" height="10" rx="3" fill="#0f172a"/><rect x="53" y="40" width="16" height="10" rx="3" fill="#0f172a"/><line x1="47" y1="44" x2="53" y2="44" stroke="#0f172a" stroke-width="2.5"/>`;
-            else if (av.eyes === 'glasses') eyesSVG = `<circle cx="40" cy="45" r="2.8" fill="#0f172a"/><circle cx="60" cy="45" r="2.8" fill="#0f172a"/><circle cx="40" cy="45" r="7" fill="rgba(255,255,255,0.18)" stroke="#1e293b" stroke-width="2"/><circle cx="60" cy="45" r="7" fill="rgba(255,255,255,0.18)" stroke="#1e293b" stroke-width="2"/><line x1="47" y1="45" x2="53" y2="45" stroke="#1e293b" stroke-width="2"/>`;
-            let mouthSVG = `<path d="M43 56 Q50 62 57 56" fill="none" stroke="#7c2d12" stroke-width="2.5" stroke-linecap="round"/>`;
-            if (av.mouth === 'grin') mouthSVG = `<path d="M42 55 Q50 64 58 55 Z" fill="#ffffff" stroke="#7c2d12" stroke-width="2" stroke-linejoin="round"/>`;
-            else if (av.mouth === 'smirk') mouthSVG = `<path d="M44 57 Q51 59 58 54" fill="none" stroke="#7c2d12" stroke-width="2.5" stroke-linecap="round"/>`;
-            else if (av.mouth === 'wow') mouthSVG = `<circle cx="50" cy="57" r="3.8" fill="#7c2d12"/>`;
-            else if (av.mouth === 'mustache') mouthSVG = `<path d="M40 54 Q45 50 50 54 Q55 50 60 54 Q55 57 50 55 Q45 57 40 54 Z" fill="${av.hairColor}"/><path d="M45 59 Q50 62 55 59" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round"/>`;
-            let accSVG = '';
-            if (av.acc === 'crown') accSVG = `<path d="M36 20 L34 9 L43 14 L50 7 L57 14 L66 9 L64 20 Z" fill="#fbbf24" stroke="#b45309" stroke-width="1.5" stroke-linejoin="round"/>`;
-            else if (av.acc === 'headband') accSVG = `<rect x="27" y="30" width="46" height="5" rx="2" fill="#ef4444"/><circle cx="50" cy="32.5" r="3.5" fill="#fbbf24"/>`;
-            else if (av.acc === 'bowtie') accSVG = `<polygon points="41,73 50,77 41,81" fill="#fbbf24"/><polygon points="59,73 50,77 59,81" fill="#fbbf24"/><circle cx="50" cy="77" r="2.2" fill="#b45309"/>`;
-            else if (av.acc === 'earring') accSVG = `<circle cx="26" cy="54" r="2.5" fill="#fbbf24"/><circle cx="74" cy="54" r="2.5" fill="#fbbf24"/>`;
-            return `<svg viewBox="0 0 100 100" class="${sizeClass} rounded-full overflow-hidden shrink-0 select-none ${extraClass}"><defs><linearGradient id="${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgObj.c1}"/><stop offset="100%" stop-color="${bgObj.c2}"/></linearGradient></defs><circle cx="50" cy="50" r="50" fill="url(#${uid})"/>${backHair}${shirtSVG}${headSVG}${frontHair}${eyesSVG}${mouthSVG}${accSVG}</svg>`;
-        }
 
         // =========================================================
         // 5. LOGIKA DEK & SKOR PATJI (1 DEK & 2 DEK)
@@ -1563,6 +1438,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         // =========================================================
         function openKnockConfirmModal() {
             if (!gameState || gameState.status !== 'playing') return;
+            if (gameState.players[gameState.turnIndex]?.id !== currentUser.uid) return;
             if ((gameState.turnCount || 1) <= gameState.players.length) {
                 showToast("Tutup meja baru bisa digunakan setelah 1 putaran penuh!", "info");
                 return;
@@ -1579,6 +1455,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         async function executeCasualKnockStop() {
             document.getElementById('modal-knock-confirm').classList.add('hidden');
             if (!gameState || gameState.status !== 'playing') return;
+            if (gameState.players[gameState.turnIndex]?.id !== currentUser.uid) return;
 
             const me = gameState.players.find(p => p.id === currentUser.uid);
             if (me.hand.length > 4) {   // pengaman: tetap 5 kartu -> wajib buang dulu
@@ -1921,7 +1798,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 </div>
                             </div>
                             ${(opp.shieldTurns || 0) > 0
-                                ? '<span class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400 text-sky-300 text-[10px] font-bold">Berlindung</span>'
+                                ? '<span class="px-2 py-0.5 rounded-full patji-shield-badge text-[10px] font-bold">Berlindung</span>'
                                 : '<span class="text-xs font-bold text-rose-300">Pilih &rarr;</span>'}
                         </button>
                     `).join('')}
@@ -2409,6 +2286,31 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             `;
         }
 
+        // Panah arah putaran: dua panah neon biru (gambar) di sisi kiri & kanan meja.
+        // dir 1 = searah jarum jam, -1 = berlawanan (kepala panah pindah ke ujung satunya).
+        let arrowDir = 1, arrowWatcher = null;
+        function drawDirectionArrows(dir) {
+            arrowDir = dir;
+            const box = document.getElementById('table-direction-arrows');
+            if (!box) return;
+            if (!arrowWatcher && window.ResizeObserver) {
+                arrowWatcher = new ResizeObserver(() => drawDirectionArrows(arrowDir));
+                arrowWatcher.observe(box);
+            }
+            box.setAttribute('aria-label', dir === 1 ? 'Searah jarum jam' : 'Berlawanan jarum jam');
+            const w = box.clientWidth, h = box.clientHeight;
+            if (!w || !h) return;
+            // Pusat & jari-jari felt (persentase kotak meja), diperkecil sedikit ke dalam
+            const cx = w * .5, cy = h * .496, rx = w * .456 * ((document.getElementById('view-game')?.dataset.table || 'royal') === 'royal' ? .84 : .91), ry = h * .374 * .74;
+            // Panah neon biru (gambar). Kanan: aslinya searah jarum jam; kiri: diputar 180°.
+            // Berlawanan jarum jam: dibalik vertikal (kanan) / horizontal (kiri).
+            const ih = ry * 1.55, iw = ih * 295 / 360, px = rx * .62;   // jarak panah dari tengah meja (makin kecil = makin ke tengah)
+            const one = (x, rot, flip) => `<g transform="translate(${(cx + x).toFixed(1)} ${cy.toFixed(1)}) rotate(${rot}) scale(1 ${flip})">` +
+                `<image href="assets/ui/arrow-reverse-neon.webp" x="${(-iw / 2).toFixed(1)}" y="${(-ih / 2).toFixed(1)}" width="${iw.toFixed(1)}" height="${ih.toFixed(1)}" preserveAspectRatio="xMidYMid meet"/></g>`;
+            const f = dir === 1 ? 1 : -1;
+            box.firstElementChild.innerHTML = one(px, 0, f) + one(-px, 180, f);
+        }
+
         function renderCardHTML(card, options = {}) {
             if (isSpriteDeck()) return renderSpriteCardHTML(card, options);
             if (isAnimalDeck() && window.Kartu) return renderKartuCardHTML(card, options);
@@ -2453,22 +2355,69 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             `;
         }
 
-        // Atur ruang di atas/samping meja sesuai ukuran kursi lawan, supaya profil tidak menimpa meja
+        // Kursi lawan disusun mengelilingi meja: tidak menyentuh meja & jarak antar kotak sama rata
         function layoutArena() {
             const arena = document.getElementById('table-arena');
-            if (!arena) return;
-            const vis = id => { const e = document.getElementById('seat-slot-' + id); return e && !e.classList.contains('hidden') ? e : null; };
-            if (window.matchMedia('(max-width:639px)').matches) {
-                arena.style.setProperty('--topz', '0px'); arena.style.setProperty('--sidew', '0px'); arena.style.setProperty('--sideh', '0px'); arena.dataset.dbl = '0';
+            const table = document.getElementById('felt-table-el');
+            if (!arena || !table) return;
+            const all = [1, 2, 3, 4, 5, 6, 7].map(id => document.getElementById('seat-slot-' + id)).filter(Boolean);
+            const seats = all.filter(e => !e.classList.contains('hidden'));
+            all.forEach(e => { e.style.left = e.style.top = e.style.right = e.style.bottom = e.style.transform = ''; });
+            arena.dataset.dbl = '0';
+            if (window.matchMedia('(max-width:639px)').matches || !seats.length) {
+                arena.style.setProperty('--topz', '0px'); arena.style.setProperty('--sidew', '0px');
                 return;
             }
-            const topH = [3, 4, 5].map(vis).filter(Boolean).reduce((m, e) => Math.max(m, e.getBoundingClientRect().height), 0);
-            const sideW = [1, 2, 6, 7].map(vis).filter(Boolean).reduce((m, e) => Math.max(m, e.getBoundingClientRect().width), 0);
-            arena.style.setProperty('--topz', topH ? Math.ceil(topH + 26 + 12) + 'px' : '0px');
-            arena.style.setProperty('--sidew', sideW ? Math.ceil(sideW + 14) + 'px' : '0px');
-            const sideH = [1, 2, 6, 7].map(vis).filter(Boolean).reduce((m, e) => Math.max(m, e.getBoundingClientRect().height), 0);
-            arena.style.setProperty('--sideh', Math.ceil(sideH) + 'px');
-            arena.dataset.dbl = (vis(2) || vis(6)) ? '1' : '0';
+            const GAP = 18; // jarak minimal kotak ke meja
+            const w = Math.max(...seats.map(e => e.offsetWidth)), h = Math.max(...seats.map(e => e.offsetHeight));
+            arena.style.setProperty('--topz', (h + GAP + 14) + 'px');
+            arena.style.setProperty('--sidew', (w + GAP + 14) + 'px');
+
+            // Garis luar meja (termasuk bingkai & tebal bawah) sebagai superellipse
+            const tw = table.offsetWidth, th = table.offsetHeight;
+            const cx = table.offsetLeft + tw / 2, cy = table.offsetTop + th / 2;
+            const A = tw * .52, Bup = th * .53, Bdown = th * .68, N = 2.8;
+            const inTable = (x, y) => Math.abs((x - cx) / A) ** N + Math.abs((y - cy) / (y < cy ? Bup : Bdown)) ** N < 1;
+            const touches = (x, y) => {
+                const hw = w / 2 + GAP, hh = h / 2 + GAP;
+                for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++)
+                    if (inTable(x - hw + hw * i / 4, y - hh + hh * j / 4)) return true;
+                return false;
+            };
+            // Titik terdekat dari meja untuk sudut tertentu (180 = kiri, 270 = atas, 360 = kanan)
+            const spot = deg => {
+                const t = deg * Math.PI / 180, dx = Math.cos(t) * A, dy = Math.sin(t) * Bup;
+                let lo = 0, hi = 3;
+                for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; touches(cx + dx * m, cy + dy * m) ? lo = m : hi = m; }
+                return [
+                    Math.min(Math.max(cx + dx * hi, w / 2), arena.clientWidth - w / 2),
+                    Math.max(cy + dy * hi, h / 2)
+                ];
+            };
+            const count = seats.length;
+            const ext = count >= 6 ? 22 : (count >= 4 ? 8 : 0); // kursi ujung turun sedikit bila ramai
+            const from = 180 - ext, to = count === 2 ? 270 : 360 + ext;
+            const pts = [];
+            for (let i = 0; i <= 240; i++) pts.push(spot(from + (to - from) * i / 240));
+            // Cari satu jarak antar-pusat yang sama untuk semua pasangan kursi bersebelahan
+            const walk = d => {
+                const idx = [0];
+                for (let i = 1; i <= 240 && idx.length < count; i++) {
+                    const p = pts[idx[idx.length - 1]];
+                    if (Math.hypot(pts[i][0] - p[0], pts[i][1] - p[1]) >= d) idx.push(i);
+                }
+                return idx;
+            };
+            let lo = 0, hi = 3000;
+            for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; walk(m).length === count ? lo = m : hi = m; }
+            const pick = walk(lo);
+            seats.forEach((el, k) => {
+                const [x, y] = pts[count === 1 ? 120 : (k === count - 1 ? 240 : pick[k])];
+                el.style.left = Math.round(x - el.offsetWidth / 2) + 'px';
+                el.style.top = Math.round(y - el.offsetHeight / 2) + 'px';
+                el.style.right = el.style.bottom = 'auto';
+                el.style.transform = 'none';
+            });
         }
         window.addEventListener('resize', () => { try { layoutArena(); } catch (e) {} });
 
@@ -2831,22 +2780,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
               if (on) { if (!hp) { hp = document.createElement('div'); hp.id = 'honesty-pill'; (document.getElementById('table-arena') || document.body).appendChild(hp); } hp.textContent = '⚖️ Kejujuran — kartu terbuka giliran ini'; }
               else if (hp) hp.remove(); }
             { const kb = document.getElementById('btn-knock-casual'), mk = gameState.players.find(p => p.id === currentUser.uid);
-              const blocked = !!(mk && mk.hand.length > 4); kb.classList.toggle('opacity-40', blocked); kb.setAttribute('aria-disabled', blocked ? 'true' : 'false');
-              kb.title = blocked ? 'Buang 1 kartu dulu sebelum menutup meja' : ''; }
+              const blocked = !!(mk && mk.hand.length > 4), off = !isMyTurn; kb.disabled = off;
+              kb.classList.toggle('opacity-40', off || blocked); kb.classList.toggle('cursor-not-allowed', off); kb.setAttribute('aria-disabled', off || blocked ? 'true' : 'false');
+              kb.title = off ? 'Hanya bisa saat giliranmu' : (blocked ? 'Buang 1 kartu dulu sebelum menutup meja' : '');
+              if (off) document.getElementById('modal-knock-confirm').classList.add('hidden'); }
 
             // Arah Putaran
             const dir = gameState.direction || 1;
             document.getElementById('direction-icon').setAttribute('data-lucide', dir === 1 ? 'rotate-cw' : 'rotate-ccw');
-            const directionLabel = document.getElementById('table-direction-label');
-            directionLabel.innerHTML = `
-                <i data-lucide="${dir === 1 ? 'rotate-cw' : 'rotate-ccw'}" class="patji-direction-glyph w-3.5 h-3.5"></i>
-                <span>${dir === 1 ? 'Searah Jarum Jam' : 'Berlawanan Jarum Jam'}</span>
-            `;
+            drawDirectionArrows(dir);
             if (lastKnownDirection !== null && lastKnownDirection !== dir) {
-                directionLabel.classList.remove('is-direction-changing');
-                void directionLabel.offsetWidth;
-                directionLabel.classList.add('is-direction-changing');
-                window.setTimeout(() => directionLabel.classList.remove('is-direction-changing'), 850);
+                const arrows = document.getElementById('table-direction-arrows');
+                arrows.classList.remove('is-direction-changing');
+                void arrows.offsetWidth;
+                arrows.classList.add('is-direction-changing');
+                window.setTimeout(() => arrows.classList.remove('is-direction-changing'), 850);
             }
             lastKnownDirection = dir;
 
@@ -2887,15 +2835,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     `<div class="card-back ${compactMode ? 'w-4 -ml-2' : 'w-5 sm:w-6 -ml-2.5'} first:ml-0 shadow"></div>`
                 ).join('');
 
+                const oppHasRing = !!(opp.avatar && opp.avatar.ring);
                                 slotEl.innerHTML = `
                     <div class="patji-opponent-seat patji-pbox ${isOppTurn ? 'is-turn' : ''} flex flex-col items-center">
                         <div class="patji-opponent-avatar relative mb-1.5">
                             <span class="turn-timer hidden" data-timer-uid="${escapeHTML(opp.id)}"><i data-lucide="timer" class="w-3 h-3"></i><b>0s</b></span>
+                            ${oppHasRing ? '<div class="patji-ring-spacer top"></div>' : ''}
                             <div class="patji-avatar-ring rounded-full p-1 ${hasShield ? 'bg-sky-400 shielded-aura' : (isOppTurn ? 'bg-amber-400 active-turn-badge' : 'bg-slate-700/90')} shadow-xl transition">
                                 ${renderAvatarSVG(opp.avatar, compactMode ? 'w-14 h-14' : 'w-20 h-20')}
                             </div>
+                            ${oppHasRing ? '<div class="patji-ring-spacer"></div>' : ''}
                             ${hasShield ? '<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-sky-500 text-slate-950 flex items-center justify-center shadow"><i data-lucide="shield" class="w-3 h-3"></i></span>' : ''}
-                            ${opp.isBot ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 text-[8px] bg-sky-600 text-white px-1.5 rounded-full font-extrabold">AI</span>' : ''}
+                            ${opp.isBot ? `<span class="absolute ${oppHasRing ? 'top-1 left-0' : '-bottom-1 left-1/2 -translate-x-1/2'} text-[8px] bg-sky-600 text-white px-1.5 rounded-full font-extrabold">AI</span>` : ''}
                         </div>
                         <div class="patji-opponent-meta flex flex-col items-center ${compactMode ? 'min-w-[86px]' : 'min-w-[108px] sm:min-w-[126px]'} shadow-xl">
                             <span class="patji-opponent-name text-[11px] sm:text-xs font-bold truncate max-w-[104px]">${escapeHTML(opp.name)}</span>
@@ -2991,7 +2942,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const myTm = document.getElementById('my-turn-timer'); if (myTm) myTm.dataset.timerUid = currentUser.uid;
             const myBoxEl = document.querySelector('.patji-profile-panel'); if (myBoxEl) myBoxEl.classList.toggle('is-turn', !!isMyTurn);
             const myBadgeEl = document.getElementById('my-avatar-badge');
-            myBadgeEl.className = `patji-avatar-frame rounded-full ring-2 ${(myPlayer.shieldTurns || 0) > 0 ? 'ring-sky-400 shielded-aura' : (isMyTurn ? 'ring-amber-400 active-turn-badge' : 'ring-amber-400')} shadow-lg shrink-0`;
+            myBadgeEl.className = `patji-avatar-frame rounded-full ring-2 ${(myPlayer.shieldTurns || 0) > 0 ? 'ring-sky-400 shielded-aura' : (isMyTurn ? 'ring-amber-400 active-turn-badge' : 'ring-amber-400')} shadow-lg shrink-0${(myPlayer.avatar || myAvatar || {}).ring ? ' has-ring' : ''}`;
             myBadgeEl.innerHTML = renderAvatarSVG(myPlayer.avatar || myAvatar, 'w-20 h-20');
             const myRole = myPlayer.id === gameState.hostId ? 'HOST' : 'PLAYER';
             document.getElementById('my-player-caption').textContent = `${myRole} • ${myPlayer.hand.length} Kartu`;
@@ -3171,76 +3122,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             showToast(msg, "success");
         }
 
-        let draftAvatar = { ...myAvatar };
         function updateLobbyAvatarPreview() {
             const el = document.getElementById('lobby-avatar-preview');
             if (el) el.innerHTML = renderAvatarSVG(myAvatar, 'w-12 h-12');
             syncPreProfile();
         }
 
-        function renderAvatarBuilderUI() {
-            document.getElementById('avatar-builder-preview').innerHTML = renderAvatarSVG(draftAvatar, 'w-24 h-24');
-            const container = document.getElementById('avatar-builder-controls');
-            const swatchRow = (label, key, colors, isObj = false) => `
-                <div>
-                    <span class="block text-[11px] font-semibold text-slate-300 mb-1.5">${label}</span>
-                    <div class="flex flex-wrap gap-2">
-                        ${colors.map(item => {
-                            const val = isObj ? item.id : item;
-                            const bgStyle = isObj ? `background: linear-gradient(135deg, ${item.c1}, ${item.c2})` : `background: ${item}`;
-                            const active = draftAvatar[key] === val;
-                            return `<button type="button" data-av-key="${key}" data-av-val="${val}" style="${bgStyle}"
-                                class="w-7 h-7 rounded-full border-2 ${active ? 'border-white scale-110 ring-2 ring-amber-400' : 'border-slate-700 opacity-85'} transition"></button>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `;
-            const pillRow = (label, key, options) => `
-                <div>
-                    <span class="block text-[11px] font-semibold text-slate-300 mb-1.5">${label}</span>
-                    <div class="flex flex-wrap gap-1.5">
-                        ${options.map(opt => {
-                            const active = draftAvatar[key] === opt.id;
-                            return `<button type="button" data-av-key="${key}" data-av-val="${opt.id}"
-                                class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${active ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'} transition">${opt.name}</button>`;
-                        }).join('')}
-                    </div>
-                </div>
-            `;
-            container.innerHTML = [
-                pillRow('Gender', 'gender', AVATAR_CONFIG.gender),
-                swatchRow('Warna Latar', 'bg', AVATAR_CONFIG.bg, true),
-                swatchRow('Warna Kulit', 'skin', AVATAR_CONFIG.skin),
-                pillRow('Model Rambut / Topi', 'hairStyle', AVATAR_CONFIG.hairStyle),
-                swatchRow('Warna Rambut', 'hairColor', AVATAR_CONFIG.hairColor),
-                pillRow('Mata & Kacamata', 'eyes', AVATAR_CONFIG.eyes),
-                pillRow('Mulut / Kumis', 'mouth', AVATAR_CONFIG.mouth),
-                pillRow('Aksesori', 'acc', AVATAR_CONFIG.acc),
-                swatchRow('Warna Baju', 'shirt', AVATAR_CONFIG.shirt)
-            ].join('');
-
-            container.querySelectorAll('[data-av-key]').forEach(btn => {
-                btn.onclick = () => {
-                    const key = btn.getAttribute('data-av-key');
-                    const val = btn.getAttribute('data-av-val');
-                    draftAvatar[key] = val;
-                    if (key === 'gender') {
-                        if (val === 'female') {
-                            if (['short', 'spiky', 'bald'].includes(draftAvatar.hairStyle)) draftAvatar.hairStyle = 'bob';
-                            if (draftAvatar.mouth === 'mustache') draftAvatar.mouth = 'smile';
-                            if (draftAvatar.acc === 'none') draftAvatar.acc = 'earring';
-                        } else {
-                            if (['bob', 'bun'].includes(draftAvatar.hairStyle)) draftAvatar.hairStyle = 'short';
-                            if (draftAvatar.acc === 'earring') draftAvatar.acc = 'none';
-                        }
-                    }
-                    playSound('select');
-                    renderAvatarBuilderUI();
-                };
+        window.openAvatarModal = () => {
+            window.PatjiAvatar.openStudio(myAvatar, {
+                onTap: () => playSound('select'),
+                onSave: (av) => {
+                    myAvatar = av;
+                    saveAvatarToLocal(myAvatar);
+                    updateGenderButtonsUI(myAvatar.gender);
+                    updateLobbyAvatarPreview();
+                    closeAvatarModal();
+                    showToast("Avatar disimpan!", "success");
+                }
             });
-        }
-
-        window.openAvatarModal = () => { draftAvatar = { ...myAvatar }; renderAvatarBuilderUI(); document.getElementById('modal-avatar').classList.remove('hidden'); lucide.createIcons(); };
+            lucide.createIcons();
+        };
         window.closeAvatarModal = () => document.getElementById('modal-avatar').classList.add('hidden');
         window.openRulesModal = () => { document.getElementById('modal-rules').classList.remove('hidden'); lucide.createIcons(); };
         window.closeRulesModal = () => document.getElementById('modal-rules').classList.add('hidden');
@@ -3259,25 +3160,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         }
 
         window.setPlayerGender = function(gender) {
-            myAvatar.gender = gender;
-            if (gender === 'female') {
-                if (['short', 'spiky', 'bald'].includes(myAvatar.hairStyle)) myAvatar.hairStyle = 'bob';
-                if (myAvatar.mouth === 'mustache') myAvatar.mouth = 'smile';
-                if (myAvatar.acc === 'none') myAvatar.acc = 'earring';
-            } else {
-                if (['bob', 'bun'].includes(myAvatar.hairStyle)) myAvatar.hairStyle = 'short';
-                if (myAvatar.acc === 'earring') myAvatar.acc = 'none';
-            }
+            const g = gender === 'female' ? 'f' : 'm';
+            if (g !== myAvatar.g) myAvatar = window.PatjiAvatar.normalize({ ...myAvatar, g, base: 0 });
             saveAvatarToLocal(myAvatar);
             updateGenderButtonsUI(gender);
             updateLobbyAvatarPreview();
-            const builderPreview = document.getElementById('avatar-builder-preview');
-            if (builderPreview) builderPreview.innerHTML = renderAvatarSVG(myAvatar, 'w-24 h-24');
             playSound('select');
         };
-
-        document.getElementById('btn-randomize-avatar').onclick = () => { draftAvatar = generateRandomAvatar(Math.floor(Math.random() * 10), draftAvatar.gender); renderAvatarBuilderUI(); };
-        document.getElementById('btn-save-avatar').onclick = () => { myAvatar = { ...draftAvatar }; saveAvatarToLocal(myAvatar); updateGenderButtonsUI(myAvatar.gender || 'male'); updateLobbyAvatarPreview(); closeAvatarModal(); showToast("Avatar disimpan!", "success"); };
 
         // Lobby Controls
         document.getElementById('select-variant-casual').onclick = () => { selectedVariant = 'casual'; updateLobbySetupUI(); };

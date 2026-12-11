@@ -1,0 +1,30 @@
+/* Studio Avatar — tema perkamen */
+#modal-avatar .av-shell{width:100%;max-width:860px !important;display:flex;flex-direction:column;max-height:calc(92vh / var(--popup-zoom,1));max-height:calc(92dvh / var(--popup-zoom,1));margin:30px auto auto}
+#modal-avatar .av-main{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;min-height:0;flex:1 1 520px;margin:10px 0}
+.av-stage{display:flex;flex-direction:column;gap:6px;min-height:0;text-align:center;border:2px solid #c99b52;border-radius:14px;padding:8px;background:repeating-conic-gradient(#3a2660 0 25%,#33215a 0 50%) 0 0/28px 28px;box-shadow:inset 0 0 0 2px #fff0bd}
+#av-cv{width:100%;flex:1 1 0;min-height:0;object-fit:contain;display:block}
+#av-bar,#av-tabs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.av-panel{display:flex;flex-direction:column;min-height:0;gap:8px}
+#av-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px;color:#4a2c14}
+#modal-avatar :is(#av-bar,#av-tabs,#av-body) button{font-weight:800;font-size:12px;color:#4a2c14;background:#fff7e0;border:2px solid #c99b52;border-radius:10px;padding:6px 11px;cursor:pointer}
+#modal-avatar :is(#av-bar,#av-tabs,#av-body) button.on{background:linear-gradient(180deg,#fff0a8,#f2b73a);border-color:#6b3f1d;box-shadow:0 2px 0 #6b3f1d}
+#modal-avatar #av-bar button.gm.on{background:#3b82f6;color:#fff}
+#modal-avatar #av-bar button.gf.on{background:#ec4899;color:#fff}
+#modal-avatar button:focus-visible{outline:3px solid #6b3aa8;outline-offset:2px}
+.av-h{font-weight:900;font-size:13px;margin:12px 0 6px;color:#6b3f1d}
+.av-h:first-child{margin-top:0}
+.av-note{font-size:12px;margin:8px 0 0}
+.av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:7px}
+#modal-avatar #av-body button.av-tile{display:flex;flex-direction:column;align-items:center;padding:3px;font-size:11px;line-height:1.2}
+.av-tile canvas{width:100%;height:auto}
+.av-sw{display:flex;gap:8px;flex-wrap:wrap}
+#modal-avatar #av-body .av-sw button{width:36px;height:36px;border-radius:50%;padding:0;font-size:10px}
+#modal-avatar #av-body .av-sw button.on{border:3px solid #6b3f1d;box-shadow:0 0 0 3px #f2b73a}
+#modal-avatar #btn-save-avatar{width:100%;flex:none}
+@media (max-width:680px){
+  #modal-avatar{padding:8px}
+  #modal-avatar .av-shell{padding-left:14px !important;padding-right:14px !important}
+  #modal-avatar .av-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #av-cv{flex:none;height:min(170px,22dvh)}
+}
+@media (max-height:520px){ #modal-avatar .av-shell{max-height:none} }
