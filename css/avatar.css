@@ -28,3 +28,26 @@
   #av-cv{flex:none;height:min(170px,22dvh)}
 }
 @media (max-height:520px){ #modal-avatar .av-shell{max-height:none} }
+
+/* ---------- Animasi avatar ---------- */
+.av-anim .av-move{transform-box:view-box;transform-origin:50px 100px;animation-delay:var(--d);animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+.av-anim-1 .av-move{animation-name:avBreath;animation-duration:3s}
+.av-anim-2 .av-move{animation-name:avJump;animation-duration:1.5s}
+.av-anim-3 .av-move{animation-name:avSway;animation-duration:2.4s}
+.av-anim-4 .av-move{animation-name:avShake;animation-duration:.6s}
+.av-anim-5 .av-move,.av-anim-6 .av-move,.av-anim-7 .av-move{animation-name:avBreath;animation-duration:2s}
+.av-fx{opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:avRise 2s linear infinite;animation-delay:calc(var(--d) - var(--i) * .4s)}
+.av-anim-6 .av-fx{animation-name:avTwinkle;animation-duration:1.5s}
+.av-anim-7 .av-fx{animation-duration:1.5s;filter:drop-shadow(0 0 3px #ff3d00)}
+@keyframes avBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.02,1.05)}}
+@keyframes avJump{0%,55%,100%{transform:scale(1.12)}15%{transform:scale(1.18,1.04)}35%{transform:translateY(-5px) scale(1.09,1.15)}}
+@keyframes avSway{0%,100%{transform:rotate(-6deg) scale(1.1)}50%{transform:rotate(6deg) scale(1.1)}}
+@keyframes avShake{0%,100%{transform:translateX(0) scale(1.06)}25%{transform:translateX(-2px) scale(1.06)}75%{transform:translateX(2px) scale(1.06)}}
+@keyframes avRise{0%{opacity:0;transform:translateY(8px) scale(.6)}25%,70%{opacity:1}100%{opacity:0;transform:translateY(-28px) scale(1.1)}}
+@keyframes avTwinkle{0%,100%{opacity:0;transform:scale(.2)}50%{opacity:1;transform:scale(1.2) rotate(45deg)}}
+
+/* ---------- Emote dalam permainan ---------- */
+#emote-box{position:fixed;right:8px;bottom:calc(38% + env(safe-area-inset-bottom,0px));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#emote-box button{width:44px;height:44px;border-radius:50%;font-size:22px;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d;cursor:pointer}
+#emote-menu{display:grid;grid-template-columns:repeat(4,44px);gap:6px;padding:8px;border-radius:14px;background:#2a1b4aee;border:2px solid #c99b52}
+#emote-menu[hidden]{display:none}

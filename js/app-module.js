@@ -148,6 +148,85 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         }
 
         // =========================================================
+        // EMOTE: ekspresi + animasi sementara di avatar, terlihat semua pemain
+        // Tambah emote baru cukup di daftar ini (eyes = nomor ekspresi, anim = nomor animasi)
+        // =========================================================
+        const EMOTES = {
+            ngakak: { icon: '😆', name: 'Ngakak', eyes: 2, anim: 2, voice: 'hahaha.MP3' },
+            ngejek: { icon: '😒', name: 'Ngejek', eyes: 11, anim: 3, voice: 'dih segitu doang.MP3' },
+            licik: { icon: '😏', name: 'Licik', eyes: 12, anim: 6, voice: 'hahaha sukurin.MP3' },
+            marah: { icon: '😡', name: 'Marah', eyes: 9, anim: 7, voice: 'gw tandain lu yeh.MP3' },
+            nangis: { icon: '😭', name: 'Nangis', eyes: 14, anim: 4, voice: 'balikin ga sih.MP3' },
+            senang: { icon: '🤩', name: 'Senang', eyes: 20, anim: 5, voice: 'kemenangan didepan mata.MP3' }
+        };
+        const EMOTE_MS = 3000, EMOTE_COOLDOWN = 5000;
+        const activeEmotes = {}, emoteTimers = {};
+        let seenEmotes = null, lastRoomSig = '', lastEmoteSent = 0, emoteMuted = false;
+        try { emoteMuted = localStorage.getItem('patji_emote_muted') === '1'; } catch (e) {}
+
+        function emoteAvatar(uid, avatar) {
+            const e = EMOTES[activeEmotes[uid]];
+            return e ? { ...window.PatjiAvatar.normalize(avatar), eyes: e.eyes, anim: e.anim } : avatar;
+        }
+        function paintEmote(uid) {
+            const p = gameState && (gameState.players || []).find(x => x.id === uid);
+            if (!p) return;
+            const av = p.avatar || (uid === currentUser.uid ? myAvatar : null);
+            document.querySelectorAll(`[data-emote-uid="${CSS.escape(uid)}"]`).forEach(el => {
+                el.innerHTML = window.PatjiAvatar.render(emoteAvatar(uid, av), el.dataset.emoteSize);
+            });
+        }
+        function showEmote(uid, id) {
+            if (!EMOTES[id]) return;
+            clearTimeout(emoteTimers[uid]);
+            activeEmotes[uid] = id;
+            paintEmote(uid);
+            playCharacterVoice(EMOTES[id].voice);
+            emoteTimers[uid] = setTimeout(() => { delete activeEmotes[uid]; paintEmote(uid); }, EMOTE_MS);
+        }
+        // Emote lama saat baru bergabung hanya dicatat, tidak diputar ulang
+        function receiveEmotes(map) {
+            let changed = false;
+            const first = !seenEmotes;
+            if (first) seenEmotes = {};
+            Object.entries(map || {}).forEach(([uid, e]) => {
+                if (!e || seenEmotes[uid] === e.at) return;
+                seenEmotes[uid] = e.at;
+                changed = true;
+                if (!first && uid !== currentUser.uid && !emoteMuted) showEmote(uid, e.id);
+            });
+            return changed;
+        }
+        async function sendEmote(id) {
+            if (!gameState || !currentUser) return;
+            if (Date.now() - lastEmoteSent < EMOTE_COOLDOWN) { showToast('Tunggu sebentar sebelum emote lagi.', 'info'); return; }
+            lastEmoteSent = Date.now();
+            showEmote(currentUser.uid, id);
+            if (gameMode === 'mabar') {
+                try { await updateDoc(getRoomDocRef(roomCode), { [`emotes.${currentUser.uid}`]: { id, at: lastEmoteSent } }); }
+                catch (err) { console.warn('Emote gagal dikirim:', err); }
+            }
+        }
+        function initEmoteUI() {
+            const view = document.getElementById('view-game');
+            if (!view) return;
+            const box = document.createElement('div'); box.id = 'emote-box';
+            const menu = document.createElement('div'); menu.id = 'emote-menu'; menu.hidden = true;
+            const make = (text, label, fn) => {
+                const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+                b.title = label; b.setAttribute('aria-label', label); b.onclick = () => fn(b); return b;
+            };
+            Object.entries(EMOTES).forEach(([id, e]) => menu.append(make(e.icon, e.name, () => { menu.hidden = true; sendEmote(id); })));
+            menu.append(make(emoteMuted ? '🔇' : '🔔', 'Bisukan emote pemain lain', b => {
+                emoteMuted = !emoteMuted; b.textContent = emoteMuted ? '🔇' : '🔔';
+                try { localStorage.setItem('patji_emote_muted', emoteMuted ? '1' : '0'); } catch (e) {}
+            }));
+            box.append(menu, make('😀', 'Emote', () => { menu.hidden = !menu.hidden; }));
+            view.append(box);
+        }
+        initEmoteUI();
+
+        // =========================================================
         // 3. DEFINISI 7 SKILL BARBAR
         // =========================================================
         const BARBAR_SKILLS = [
@@ -823,6 +902,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function subscribeToRoom(code) {
             if (unsubscribeRoom) unsubscribeRoom();
             lastKnownPlayerIds = [];
+            seenEmotes = null; lastRoomSig = '';
 
             unsubscribeRoom = onSnapshot(getRoomDocRef(code), (snap) => {
                 if (isLeavingVoluntarily) return;
@@ -836,6 +916,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const prevDir = gameState ? gameState.direction : 1;
                 const prevStatus = gameState ? gameState.status : '';
                 const prevEventNotice = gameState ? gameState.lastEventNotice : '';
+                const { emotes, ...roomRest } = snap.data();
+                const roomSig = JSON.stringify(roomRest);
+                const onlyEmote = receiveEmotes(emotes) && roomSig === lastRoomSig;
+                lastRoomSig = roomSig;
+                if (onlyEmote) return;
                 gameState = snap.data();
                 if ((prevStatus === 'waiting' || prevStatus === 'finished') && gameState.status === 'playing') playMatchStartVoice();
 
@@ -3215,8 +3300,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         <div class="patji-opponent-avatar relative mb-1.5">
                             <span class="turn-timer hidden" data-timer-uid="${escapeHTML(opp.id)}"><i data-lucide="timer" class="w-3 h-3"></i><b>0s</b></span>
                             ${oppHasRing ? '<div class="patji-ring-spacer top"></div>' : ''}
-                            <div class="patji-avatar-ring rounded-full p-1 ${hasShield ? 'bg-sky-400 shielded-aura' : (isOppTurn ? 'bg-amber-400 active-turn-badge' : 'bg-slate-700/90')} shadow-xl transition">
-                                ${renderAvatarSVG(opp.avatar, compactMode ? 'w-14 h-14' : 'w-20 h-20')}
+                            <div data-emote-uid="${escapeHTML(opp.id)}" data-emote-size="${compactMode ? 'w-14 h-14' : 'w-20 h-20'}" class="patji-avatar-ring rounded-full p-1 ${hasShield ? 'bg-sky-400 shielded-aura' : (isOppTurn ? 'bg-amber-400 active-turn-badge' : 'bg-slate-700/90')} shadow-xl transition">
+                                ${renderAvatarSVG(emoteAvatar(opp.id, opp.avatar), compactMode ? 'w-14 h-14' : 'w-20 h-20')}
                             </div>
                             ${oppHasRing ? '<div class="patji-ring-spacer"></div>' : ''}
                             ${hasShield ? '<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-sky-500 text-slate-950 flex items-center justify-center shadow"><i data-lucide="shield" class="w-3 h-3"></i></span>' : ''}
@@ -3318,7 +3403,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const myBoxEl = document.querySelector('.patji-profile-panel'); if (myBoxEl) myBoxEl.classList.toggle('is-turn', !!isMyTurn);
             const myBadgeEl = document.getElementById('my-avatar-badge');
             myBadgeEl.className = `patji-avatar-frame rounded-full ring-2 ${(myPlayer.shieldTurns || 0) > 0 ? 'ring-sky-400 shielded-aura' : (isMyTurn ? 'ring-amber-400 active-turn-badge' : 'ring-amber-400')} shadow-lg shrink-0${(myPlayer.avatar || myAvatar || {}).ring ? ' has-ring' : ''}`;
-            myBadgeEl.innerHTML = renderAvatarSVG(myPlayer.avatar || myAvatar, 'w-20 h-20');
+            myBadgeEl.dataset.emoteUid = currentUser.uid; myBadgeEl.dataset.emoteSize = 'w-20 h-20';
+            myBadgeEl.innerHTML = renderAvatarSVG(emoteAvatar(currentUser.uid, myPlayer.avatar || myAvatar), 'w-20 h-20');
             const myRole = myPlayer.id === gameState.hostId ? 'HOST' : 'PLAYER';
             document.getElementById('my-player-caption').textContent = `${myRole} • ${myPlayer.hand.length} Kartu`;
 

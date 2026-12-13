@@ -60,10 +60,10 @@
         i.src = r[1];
         return i;
     });
-    const LIMIT = { base: 0, skin: SW.skin.length, hairC: 7, eyes: 26, eyeC: 6, topC: 6, bg: BG.length, ring: RING.length + 1 };
+    const LIMIT = { base: 0, skin: SW.skin.length, hairC: 7, eyes: 26, eyeC: 6, topC: 6, bg: BG.length, ring: RING.length + 1, anim: 8 };
 
     function make(g, base, skin, hairC, eyes, eyeC, topC, bg, acc, ring) {
-        return { v: 2, g, gender: g === 'f' ? 'female' : 'male', base, skin, hairC, eyes, eyeC, topC, bg, acc: acc || [], ring: ring || 0 };
+        return { v: 2, g, gender: g === 'f' ? 'female' : 'male', base, skin, hairC, eyes, eyeC, topC, bg, acc: acc || [], ring: ring || 0, anim: 0 };
     }
     const DEFAULT = make('m', 0, 0, 0, 1, 0, 0, 0);
 
@@ -228,12 +228,23 @@
         paint(g, st);
         return remember(k, c.toDataURL('image/webp', .9), 70);
     }
+    // Animasi avatar: nilai `anim` ikut tersimpan di objek avatar, jadi terlihat oleh semua pemain
+    const ANIM = ['Tanpa', 'Bernapas', 'Lompat Ceria', 'Goyang', 'Gemetar', 'Hati', 'Berkilau', 'Aura Api'];
+    const PARTICLE = { 5: ['♥', '#ff4d8d'], 6: ['✦', '#fff3a0'], 7: ['●', '#ff8a1f'] };
+    const SPOTS = [[16, 76, 15], [82, 66, 12], [24, 40, 10], [76, 34, 14], [50, 90, 9]];
+    function animLayer(n, image, id) {
+        const P = PARTICLE[n];
+        const fx = P ? SPOTS.map(([x, y, size], i) => `<text class="av-fx" x="${x}" y="${y}" font-size="${size}" fill="${P[1]}" text-anchor="middle" style="--i:${i}">${P[0]}</text>`).join('') : '';
+        // --d menjaga gerakan tetap berlanjut walau layar permainan digambar ulang
+        return `<clipPath id="${id}a"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#${id}a)"><g class="av-anim av-anim-${n}" style="--d:-${Date.now() % 12000}ms"><g class="av-move">${image}</g>${fx}</g></g>`;
+    }
     let uid = 0;
     function render(av, sizeClass = 'w-14 h-14', extraClass = '') {
         const st = normalize(av), key = keyOf(st), bg = BG[st.bg], id = 'avbg' + (++uid);
         const href = ready ? ` href="${urlFor(st)}"` : '';
         const grad = `<radialGradient id="${id}" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="${bg[1]}"/><stop offset="1" stop-color="${bg[2]}"/></radialGradient>`;
-        const body = `<circle cx="50" cy="50" r="50" fill="url(#${id})"/><image data-avk="${key}"${href} width="100" height="100"/>`;
+        const image = `<image data-avk="${key}"${href} width="100" height="100"/>`;
+        const body = `<circle cx="50" cy="50" r="50" fill="url(#${id})"/>` + (st.anim ? animLayer(st.anim, image, id) : image);
         const R = st.ring ? RING[st.ring - 1] : null;
         if (!R) return `<svg viewBox="0 0 100 100" class="${sizeClass} rounded-full overflow-hidden shrink-0 select-none ${extraClass}"><defs>${grad}</defs>${body}</svg>`;
         // Dengan ring: avatar dipotong lingkaran lewat clipPath, ring boleh keluar dari kotak svg
@@ -307,11 +318,11 @@
     }
     function build() {
         const body = $('av-body'), scroll = body.scrollTop, lastTab = body.dataset.tab;
-        $('av-tabs').replaceChildren(...[['hair', 'Karakter'], ['face', 'Wajah'], ['acc', 'Aksesori'], ['ring', 'Banner']].map(([k, n]) => btn(n, tab === k, () => tab = k)));
+        $('av-tabs').replaceChildren(...[['hair', 'Karakter'], ['face', 'Wajah'], ['acc', 'Aksesori'], ['ring', 'Banner'], ['anim', 'Animasi']].map(([k, n]) => btn(n, tab === k, () => tab = k)));
         $('av-bar').replaceChildren(
             btn('♂ Pria', draft.g === 'm', () => { draft = normalize({ ...draft, g: 'm', base: 0 }); }, 'gm'),
             btn('♀ Wanita', draft.g === 'f', () => { draft = normalize({ ...draft, g: 'f', base: 0 }); }, 'gf'),
-            btn('🎲 Acak', false, () => draft = { ...random(draft.g), ring: draft.ring }),
+            btn('🎲 Acak', false, () => draft = { ...random(draft.g), ring: draft.ring, anim: draft.anim }),
             btn('↺ Reset', false, () => draft = normalize(DEFAULT)));
         body.replaceChildren();
         body.dataset.tab = tab;
@@ -334,6 +345,12 @@
             const list = [['Tanpa ring', 0], ...RING.map((r, i) => [r[0], i + 1])].map(([n, i]) => [n, ringThumb(i), i]);
             section('Ring banner', tiles(list, i => draft.ring === i, i => draft.ring = i));
             body.append(el('p', 'av-note', 'Ring tampil mengelilingi avatarmu di meja permainan dan lobby.'));
+        } else if (tab === 'anim') {
+            const live = (i, size) => { const n = el('span'); n.innerHTML = render({ ...draft, anim: i }, size); return n; };
+            const big = live(draft.anim, 'w-32 h-32'); big.style.cssText = 'display:flex;justify-content:center';
+            section('Pratinjau', big);
+            section('Animasi', tiles(ANIM.map((n, i) => [n, live(i, 'w-16 h-16'), i]), i => draft.anim === i, i => draft.anim = i));
+            body.append(el('p', 'av-note', 'Animasi tampil di lobby dan meja permainan, terlihat oleh semua pemain.'));
         } else if (tab === 'face') {
             section('Ekspresi', tiles(EXPR.map((n, i) => [n, thumb(faceCanvas(i, draft.eyeC), 144, 100), i]), i => draft.eyes === i, i => draft.eyes = i));
             section('Warna mata', swatches('eyeC', 'Mata', SW.eyeC));
