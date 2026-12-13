@@ -2083,8 +2083,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         pendingEvt = null;
                     }
 
+                    // Ambil data bot TERBARU: activePlayer adalah salinan sebelum skill dipakai.
+                    const botNow = gameState.players[gameState.turnIndex];
                     const takeable = getAvailableTakeableDiscard();
-                    if (takeable && shouldBotTakePreviousDiscard(activePlayer.hand, takeable.card)) {
+                    if (takeable && shouldBotTakePreviousDiscard(botNow.hand, takeable.card)) {
                         let newPlayers = [...gameState.players];
                         let newCentral = [...(gameState.centralDiscard || [])];
                         const taken = newCentral.pop();
@@ -2094,7 +2096,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         if (gameState.deck.length === 0) return;
                         const newDeck = [...gameState.deck];
                         const drawnCard = newDeck.pop();
-                        let botSkills = [...(activePlayer.skills || [])];
+                        let botSkills = [...(botNow.skills || [])];
                         if (gameState.variant === 'barbar' && ['A', 'K', 'Q', 'J'].includes(drawnCard.rank) && botSkills.length < 2) {
                             const pool = drawnCard.rank === 'A'
                                 ? BARBAR_SKILLS.filter(s => s.rarity !== 'common')
