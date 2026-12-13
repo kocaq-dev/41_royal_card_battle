@@ -2417,8 +2417,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             `;
         }
 
+        // Muat semua gambar kartu satu deck sekali di awal, supaya kartu baru ditarik/dibuang langsung tampil dari cache
+        const preloadedDecks = {};
+        function preloadDeckImages(style) {
+            if (preloadedDecks[style]) return;
+            preloadedDecks[style] = [];
+            for (const suit of SUITS) for (const rank of RANKS) {
+                const im = new Image();
+                im.src = `assets/cards/${style}/${rank.label}${suit.id}.webp`;
+                preloadedDecks[style].push(im);
+            }
+        }
+
         // Deck bergambar (standard / wayang / animal): assets/cards/<deck>/<rank><suit>.webp
         function renderSpriteCardHTML(card, options = {}) {
+            preloadDeckImages(getDeckStyle());
             const { selectable = false, selected = false, index = -1, size = 'normal' } = options;
             const suitObj = SUITS.find(s => s.id === card.suit) || SUITS[0];
             const compactClass = size === 'small' ? 'card-compact' : (size === 'discard' ? 'card-discard' : '');
