@@ -96,7 +96,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const source = musicCtx.createBufferSource();
                 source.buffer = await new Promise((ok, fail) => musicCtx.decodeAudioData(data, ok, fail));
                 source.loop = true;
-                source.connect(musicGain);
+                const duck = musicCtx.createGain();
+                source.connect(duck); duck.connect(musicGain);
+                if (window.SFX) SFX.onDuck = (level, hold, delay) => {   // musik menunduk saat momen besar
+                    const g = duck.gain, t = musicCtx.currentTime + (delay || 0);
+                    g.cancelScheduledValues(t); g.setTargetAtTime(level, t, .06); g.setTargetAtTime(1, t + hold, .5);
+                };
                 source.start();
                 musicStarted = true;
             } catch (e) { console.warn('Musik latar gagal dimuat:', e); }
@@ -106,38 +111,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         ['click', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, updateMusic, true));
         document.addEventListener('visibilitychange', () => { if (musicCtx) updateMusic(); });
 
-        let synth = null;
-        // Safari/iOS: jeda bawaan Tone.js 100 ms dipangkas, dan audio dibuka sejak sentuhan pertama
-        if (typeof Tone !== 'undefined') Tone.context.lookAhead = 0.01;
-        ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => {
-            try { if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') Tone.start(); } catch (e) {}
-            if (window.VFX && VFX.unlockAudio) VFX.unlockAudio();
-        }, true));
-        function applySfxVolume() {   // 100% = -10 dB (sama seperti sebelumnya); 0% = senyap
-            if (synth) synth.volume.value = sfxVol <= 0 ? -100 : -10 + 20 * Math.log10(sfxVol);
-        }
-
-        function playSound(type) {
-            if (!soundEnabled || typeof Tone === 'undefined') return;
-            try {
-                if (Tone.context.state !== 'running') Tone.start();
-                if (!synth) {
-                    synth = new Tone.PolySynth(Tone.Synth, {
-                        oscillator: { type: "triangle" },
-                        envelope: { attack: 0.005, decay: 0.12, sustain: 0.02, release: 0.15 }
-                    }).toDestination();
-                    applySfxVolume();
-                }
-                const now = Tone.now();
-                if (type === 'draw') synth.triggerAttackRelease("E5", "32n", now);
-                else if (type === 'take_discard') synth.triggerAttackRelease(["E5", "G5"], "32n", now);
-                else if (type === 'discard') synth.triggerAttackRelease("C4", "32n", now);
-                else if (type === 'select') synth.triggerAttackRelease("A5", "64n", now);
-                else if (type === 'gacha') synth.triggerAttackRelease(["C5", "E5", "G5", "B5"], "16n", now);
-                else if (type === 'skill') synth.triggerAttackRelease(["D5", "F#5", "A5"], "16n", now);
-                else if (type === 'win') synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n", now);
-            } catch (e) {}
-        }
+        // Efek suara ada di js/sfx.js (window.SFX)
+        function applySfxVolume() { if (window.SFX) SFX.configure(soundEnabled, sfxVol); }
+        applySfxVolume();
+        function playSound(type, opts) { if (soundEnabled && window.SFX) SFX.play(type, opts); }
 
         // =========================================================
         // 3. DEFINISI 7 SKILL BARBAR
@@ -1045,6 +1022,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         // 9. PERBAIKAN BUG: KELUAR PERMAINAN SINKRON UNTUK SEMUA PEMAIN
         // =========================================================
         function cleanupLocalStateToLobby() {
+            if (window.SFX) SFX.stopAll();
             if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
             if (botTimer) clearTimeout(botTimer);
             stopTurnCountdown();
@@ -1222,7 +1200,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 return;
             }
 
-            playSound('gacha');
+            playSound(isAce ? 'gacha_ace' : 'gacha_royal');
             isPausedForModal = true;
             stopTurnCountdown();
 
@@ -1437,7 +1415,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function prompt41FinishOrContinue(remainingHand, playersArr, centralArr) {
             isPausedForModal = true;
             stopTurnCountdown();
-            playSound('win');
+            playSound('reach41');
 
             const modal = document.getElementById('modal-41-choice');
             const desc = document.getElementById('choice-41-desc');
@@ -1483,7 +1461,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 showToast("Skormu turun di bawah 41! Belum bisa menutup kemenangan.", "error");
                 return;
             }
-            playSound('win');
+            playSound('knock');
             await saveGameStateUpdate({
                 status: 'finished',
                 winnerId: myPlayer.id,
@@ -1524,7 +1502,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const reached41 = myEval.score >= 41;
 
             if (reached41) {
-                playSound('win');
+                playSound('knock');
                 await saveGameStateUpdate({
                     status: 'finished',
                     knockedOutId: null,
@@ -1532,7 +1510,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     endReason: `${me.name} menghentikan permainan dengan skor sempurna ${myEval.score}!`
                 });
             } else {
-                playSound('discard');
+                playSound('knock');
                 await saveGameStateUpdate({
                     status: 'finished',
                     knockedOutId: null,
@@ -1611,6 +1589,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
         function skillModalShell(title, desc) {
             isPausedForModal = true; stopTurnCountdown();
+            playSound('arm');
             const modal = document.getElementById('modal-skill-action');
             document.getElementById('skill-action-title').textContent = title;
             document.getElementById('skill-action-desc').textContent = desc;
@@ -1618,7 +1597,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             footerEl.innerHTML = '';
             saveGameStateUpdate({ turnDeadline: Date.now() + getTurnDurationMs() + 60000 });
             const closeModal = () => { modal.classList.add('hidden'); isPausedForModal = false; saveGameStateUpdate({ turnDeadline: Date.now() + getTurnDurationMs() }); syncTurnCountdown(); };
-            document.getElementById('btn-close-skill-action').onclick = () => { pendingEvt = null; closeModal(); };
+            document.getElementById('btn-close-skill-action').onclick = () => { playSound('cancel'); pendingEvt = null; closeModal(); };
             return { modal, bodyEl, footerEl, closeModal };
         }
         function cancelSkillModal(ui, msg) { pendingEvt = null; ui.closeModal(); showToast(msg || 'Giliran/kartu sudah berubah, skill dibatalkan.', 'info'); }
@@ -1643,7 +1622,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const newHand = wizardHand(meNow.hand, suit);
                 const players = consumeMySkill(gameState.players, meNow.id, skillIndex).map(p => p.id === meNow.id ? { ...p, hand: newHand } : p);
                 const sc = bestHandScore(newHand), su = SUITS.find(x => x.id === suit);
-                playSound('skill'); 
                 ui.modal.classList.add('hidden'); isPausedForModal = false;
                 await saveGameStateUpdate({ players, turnDeadline: Date.now() + getTurnDurationMs() });
             });
@@ -1677,7 +1655,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     if (gameState.status !== 'playing' || !act || act.id !== currentUser.uid || gameState.turnPhase !== 'draw') return cancelSkillModal(ui);
                     const players = buildGodResult(gameState.players, currentUser.uid, picked, skillIndex);
                     if (!players) return cancelSkillModal(ui);
-                    playSound('skill'); 
+                    const shielded = godSplit(gameState.players, currentUser.uid).protectedIds;
+                    if (pendingEvt && shielded.length) pendingEvt.shieldedIds = shielded;
                     ui.modal.classList.add('hidden'); isPausedForModal = false;
                     await saveGameStateUpdate({ players, turnDeadline: Date.now() + getTurnDurationMs() });
                 };
@@ -1701,7 +1680,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             // 1. BERLINDUNG
             if (skillId === 'shield') {
-                playSound('skill');
                 let updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
                 updatedPlayers = updatedPlayers.map(p =>
                     p.id === myPlayer.id ? { ...p, shieldTurns: 2 } : p
@@ -1712,7 +1690,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             // 3. SKIP
             if (skillId === 'skip') {
-                playSound('skill');
                 const skippedIdx = getNextTurnIndex(gameState.turnIndex, 1);
                 const skippedPlayer = gameState.players[skippedIdx];
                 if (pendingEvt) { pendingEvt.targetName = skippedPlayer.name; pendingEvt.targetId = skippedPlayer.id; }
@@ -1727,7 +1704,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             // 4. REVERSE
             if (skillId === 'reverse') {
-                playSound('skill');
                 const newDir = (gameState.direction || 1) * -1;
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
                 await saveGameStateUpdate({ players: updatedPlayers, direction: newDir });
@@ -1736,7 +1712,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             // 7. IBLIS
             if (skillId === 'devil') {
-                playSound('skill');
                 let updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
                 const pool = [];
                 const protectedIds = new Set();
@@ -1764,13 +1739,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     return { ...p, hand: pool.splice(0, count) };
                 });
 
+                if (pendingEvt && protectedIds.size) pendingEvt.shieldedIds = [...protectedIds];
                 await saveGameStateUpdate({ players: updatedPlayers });
                 return;
             }
 
             // 8. KEJUJURAN
             if (skillId === 'honesty') {
-                playSound('skill');
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
                 await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + gameState.players.length });
                 return;
@@ -1812,6 +1787,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const bodyEl = document.getElementById('skill-action-body');
             const footerEl = document.getElementById('skill-action-footer');
 
+            playSound('arm');
             titleEl.textContent = `Skill: ${skillMeta.name}`;
             descEl.textContent = skillMeta.shortDesc;
             const freshDeadline = () => ({ turnDeadline: Date.now() + getTurnDurationMs() });
@@ -1847,7 +1823,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 saveGameStateUpdate(freshDeadline());
                 syncTurnCountdown();
             };
-            document.getElementById('btn-close-skill-action').onclick = closeModal;
+            document.getElementById('btn-close-skill-action').onclick = () => { playSound('cancel'); closeModal(); };
 
             bodyEl.querySelectorAll('[data-target-id]').forEach(btn => {
                 btn.onclick = async () => {
@@ -1857,7 +1833,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     if (pendingEvt) { pendingEvt.targetName = targetPlayer.name; pendingEvt.targetId = targetPlayer.id; }
 
                     if ((targetPlayer.shieldTurns || 0) > 0) {
-                        playSound('shield');
+                        if (pendingEvt) pendingEvt.blocked = true;
                         let updatedPlayers = consumeMySkill(gameState.players, currentUser.uid, skillIndex);
                         updatedPlayers = updatedPlayers.map(p =>
                             p.id === targetId ? { ...p, shieldTurns: 0 } : p
@@ -1870,7 +1846,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     }
 
                     if (skillMeta.id === 'peek') {
-                        playSound('skill');
                         const updatedPlayers = consumeMySkill(gameState.players, currentUser.uid, skillIndex);
                         await saveGameStateUpdate({ players: updatedPlayers });
 
@@ -1908,7 +1883,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'info');
                             saveGameStateUpdate(freshDeadline()); return;
                         }
-                        playSound('skill');
                         await saveGameStateUpdate({ players: updatedPlayers });
                         titleEl.textContent = `Impostor: ${targetPlayer.name} kena tipu!`;
                         descEl.textContent = 'Kartu terburukmu diselipkan ke tangannya, kartu terbaiknya kini milikmu.';
@@ -1976,7 +1950,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                         showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'info');
                                         saveGameStateUpdate(freshDeadline()); return;
                                     }
-                                    playSound('skill');
                                     modal.classList.add('hidden');
                                     isPausedForModal = false;
                                     await saveGameStateUpdate({ players: updatedPlayers, ...freshDeadline() });
@@ -2028,6 +2001,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         pendingEvt = makeEvt('use', skId, activePlayer);
                         let botPlayers = consumeMySkill(gameState.players, activePlayer.id, 0);
                         let newDir = gameState.direction || 1;
+                        if (skId === 'devil' || skId === 'god') {
+                            const sh = gameState.players.filter(p => p.id !== activePlayer.id && p.shieldTurns > 0).map(p => p.id);
+                            if (sh.length) pendingEvt.shieldedIds = sh;
+                        }
                         if (skId === 'shield') {
                             botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, shieldTurns: 2 } : p);
                         } else if (skId === 'reverse') {
@@ -2056,6 +2033,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             if (foe) {
                                 pendingEvt.targetName = foe.name; pendingEvt.targetId = foe.id;
                                 if ((foe.shieldTurns || 0) > 0) {
+                                    pendingEvt.blocked = true;
                                     botPlayers = botPlayers.map(p => p.id === foe.id ? { ...p, shieldTurns: 0 } : p);
                                     showToast(`${foe.name} memakai BERLINDUNG! Impostor ${activePlayer.name} terblokir!`, "barbar");
                                 } else {
@@ -2083,10 +2061,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         pendingEvt = null;
                     }
 
-                    // Ambil data bot TERBARU: activePlayer adalah salinan sebelum skill dipakai.
-                    const botNow = gameState.players[gameState.turnIndex];
                     const takeable = getAvailableTakeableDiscard();
-                    if (takeable && shouldBotTakePreviousDiscard(botNow.hand, takeable.card)) {
+                    if (takeable && shouldBotTakePreviousDiscard(activePlayer.hand, takeable.card)) {
                         let newPlayers = [...gameState.players];
                         let newCentral = [...(gameState.centralDiscard || [])];
                         const taken = newCentral.pop();
@@ -2096,7 +2072,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         if (gameState.deck.length === 0) return;
                         const newDeck = [...gameState.deck];
                         const drawnCard = newDeck.pop();
-                        let botSkills = [...(botNow.skills || [])];
+                        let botSkills = [...(activePlayer.skills || [])];
                         if (gameState.variant === 'barbar' && ['A', 'K', 'Q', 'J'].includes(drawnCard.rank) && botSkills.length < 2) {
                             const pool = drawnCard.rank === 'A'
                                 ? BARBAR_SKILLS.filter(s => s.rarity !== 'common')
@@ -2213,6 +2189,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
         }
 
+        let lastTickKey = '';
         function syncTurnCountdown() {
             if (deal) { stopTurnCountdown(); return; }
             if (isPausedForModal) return;
@@ -2234,6 +2211,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const remainingSec = Math.ceil(remainingMs / 1000);
                 const curP = gameState.players[gameState.turnIndex];
                 if (curP) paintTurnTimer(curP.id, remainingSec, remainingMs);
+                if (curP && curP.id === currentUser.uid && remainingSec > 0 && remainingSec <= 5 && lastTickKey !== turnKey + remainingSec) {
+                    lastTickKey = turnKey + remainingSec;
+                    playSound(remainingSec <= 2 ? 'tick_last' : 'tick');
+                }
 
                 if (remainingMs <= 0 && autoTimeoutTriggeredForKey !== turnKey) {
                     autoTimeoutTriggeredForKey = turnKey;
@@ -2580,16 +2561,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             k.push({ transform: 'translate(0,0)' });
             document.body.animate(k, { duration: ms, easing: 'ease-out' });
         }
-        function gxSound(r) {
-            if (!soundEnabled) return;
-            playSound('gacha');
-            try {
-                if (!synth || typeof Tone === 'undefined') return;
-                const t = Tone.now();
-                ({ common: ['E5'], rare: ['E5', 'A5'], epic: ['C5', 'E5', 'G5', 'C6'], legendary: ['C4', 'E4', 'G4', 'C5', 'E5', 'G5', 'C6', 'E6'], mythic: ['C4', 'G4', 'C5', 'E5', 'G5', 'B5', 'C6', 'E6', 'G6'] }[r] || [])
-                    .forEach((n, i) => synth.triggerAttackRelease(n, '16n', t + i * 0.09));
-            } catch (e) {}
-        }
         function rarityFx(rarity, x, y, small = false, local = false) {
             if (reduceMotion) return;
             if (window.VFX) return VFX.rarity(rarity, x, y, small, local);
@@ -2668,7 +2639,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 castHide = setTimeout(() => { castFrame.style.visibility = 'hidden'; }, 4200);
                 try {
                     castFrame.contentWindow.castSkill({
-                        id, sound: soundEnabled, targetName: e.targetName,
+                        id, sound: false, targetName: e.targetName,
                         from: pr && pr.width && pr.top < innerHeight ? { left: pr.left, top: pr.top, width: pr.width, height: pr.height } : null,
                         actor: seatPoint(e.actorId), target: e.targetId ? seatPoint(e.targetId) : null,
                         table: center(document.getElementById('felt-table-el')),
@@ -2697,17 +2668,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             lastEvtId = e.id;
             const m = getSkillMeta(e.skillId), R = RAR[m.rarity], mine = e.actorId === currentUser.uid;
             if (e.type === 'use') {   // pakai skill -> pop up besar (dapat skill tetap banner kecil)
-                showSkillPop(e, mine); gxSound(m.rarity);
+                showSkillPop(e, mine);
                 rarityFx(m.rarity, innerWidth / 2, innerHeight * 0.45, m.rarity !== 'legendary' && m.rarity !== 'mythic');
-                if (!playProtoCast(e, m)) if (window.VFX) setTimeout(() => VFX.skill(e.skillId, seatPoint(e.actorId), e.targetId ? seatPoint(e.targetId) : null,
-                    { actorId: e.actorId, targetId: e.targetId, actorName: e.actorName, targetName: e.targetName, meId: currentUser.uid, name: m.name, rarity: m.rarity, sound: soundEnabled }), 280);
+                const proto = playProtoCast(e, m);
+                if (!proto && window.VFX) setTimeout(() => VFX.skill(e.skillId, seatPoint(e.actorId), e.targetId ? seatPoint(e.targetId) : null,
+                    { actorId: e.actorId, targetId: e.targetId, actorName: e.actorName, targetName: e.targetName, meId: currentUser.uid, name: m.name, rarity: m.rarity, sound: false }), 280);
+                if (window.SFX) {
+                    const me = currentUser.uid;
+                    const targetMe = !mine && (e.targetId === me || ((e.skillId === 'devil' || e.skillId === 'god') && !(e.shieldedIds || []).includes(me)));
+                    SFX.cast({ skill: e.skillId, rarity: m.rarity, mine, targetMe, blocked: !!e.blocked, shatter: !!e.shieldedIds,
+                        impact: proto ? .82 : (window.VFX && VFX._ && VFX._.MOBILE) ? .78 : 1.16 });
+                }
                 return;
             }
             const who = mine ? 'Kamu' : escapeHTML(e.actorName);
             const verb = e.type === 'got' ? (mine ? 'mendapat' : 'MENDAPAT') : 'memakai';
             const html = `<span style="font-size:16px">${SK_EMOJI[m.id] || '✨'}</span> <b>${who}</b> ${verb} <b style="color:${R.c}">${m.name}</b> <span style="color:${R.c};font-size:10px;text-transform:uppercase">(${R.label})</span>${e.type === 'got' && !mine ? ' <span style="color:#fda4af;font-size:11px">⚠ Waspada!</span>' : ''}`;
             pushBannerNotice({ type: 'got', html, ms: (m.rarity === 'legendary' || m.rarity === 'mythic') ? 3600 : 2800 });
-            if (!mine || e.type === 'use') { gxSound(m.rarity); const pt = seatPoint(e.actorId) || { x: innerWidth / 2, y: 100 }; rarityFx(m.rarity, pt.x, pt.y, true, true); }
+            if (!mine || e.type === 'use') { playSound('other_got', { rate: m.rarity === 'common' ? 1 : .8 }); const pt = seatPoint(e.actorId) || { x: innerWidth / 2, y: 100 }; rarityFx(m.rarity, pt.x, pt.y, true, true); }
         }
 
         // ---- Kartu terbang: bagi, ambil, buang ----
@@ -2882,6 +2860,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const to = seatCardsRect(uid);
                 // selalu tertutup: isi kartu tangan lawan tidak boleh terlihat
                 flyToSeat(n.deckN < p.deckN ? p.deck : p.slots[0].rect, to);
+                playSound('draw', { gain: .45 });
             });
 
             if (added && top) {                                // siapa pun membuang kartu
@@ -2889,6 +2868,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const mine = p.cards.find(c => c.sig === sig);
                 const dp = gameState.players[gameState.lastDiscarderIdx];
                 const from = mine ? mine.rect : (n.n < p.n ? p.hand : (dp && seatCardsRect(dp.id)) || p.deck);
+                if (!mine && n.n === p.n) playSound('discard', { gain: .5, delay: .3 });
                 moveCard({ kind: 'discard', face: top, from, to: top.getBoundingClientRect(), w: top.offsetWidth, h: top.offsetHeight,
                     hide: { sel: '#central-discard-slot .playing-card', sig } });
             }
@@ -2899,6 +2879,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (winBusy) return; winBusy = true;
             const w = ranked.find(x => !x.isKnockedOutLoser) || ranked[0];
             const me = w.id === currentUser.uid, perfect = w.evalData && w.evalData.score >= 41;
+            playSound(me ? (perfect ? 'victory41' : 'victory') : 'defeat');
             if (reduceMotion) { winBusy = false; done(); return; }
             const ov = document.createElement('div');
             ov.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 45%,rgba(251,191,36,.3),rgba(2,6,23,.93) 62%);cursor:pointer';
@@ -3013,7 +2994,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         { duration: 210, delay: Math.floor(i / 2) * 10, easing: 'cubic-bezier(.22,1,.36,1)' })));
                     if (!alive()) return;
                     await Promise.all(slices.map((el, i) => {
-                        if (i % 4 === 0) setTimeout(() => { if (alive()) playSound('select'); }, i * 16);
+                        if (i % 4 === 0) setTimeout(() => { if (alive()) playSound('riffle'); }, i * 16);
                         return anim(el, [
                             { transform: split(i) },
                             { transform: `translate(${side(i) * 15 * k}px,${(-28 - i * 0.5) * k}px) rotate(${side(i) * 5}deg) scale(.96,1.05)`, offset: 0.48 },
@@ -3051,7 +3032,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         const from = document.getElementById('draw-pile-top').getBoundingClientRect();
                         d.total++;
                         applyDealVisibility();
-                        playSound('draw');
+                        playSound('deal');
                         const land = () => {
                             if (!alive()) return;
                             d.dealt[p.id] = round + 1;
@@ -3405,7 +3386,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const modal = document.getElementById('modal-scoreboard');
             if (!modal.classList.contains('hidden')) return;
 
-            playSound('win');
             document.getElementById('scoreboard-reason').textContent = gameState.endReason || "Permainan selesai!";
 
             const rankedPlayers = gameState.players.map(p => {
@@ -3623,7 +3603,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             modal.addEventListener('click', (ev) => { if (ev.target === modal) close(); });
             document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
 
-            sfxOn.addEventListener('change', () => { soundEnabled = sfxOn.checked; saveSettings(); syncUI(); if (soundEnabled) playSound('select'); });
+            sfxOn.addEventListener('change', () => { soundEnabled = sfxOn.checked; applySfxVolume(); saveSettings(); syncUI(); if (soundEnabled) playSound('select'); });
             sfxRange.addEventListener('input', () => { sfxVol = sfxRange.value / 100; applySfxVolume(); saveSettings(); });
             sfxRange.addEventListener('change', () => playSound('select'));
             voiceOn.addEventListener('change', () => { voiceEnabled = voiceOn.checked; saveSettings(); syncUI(); previewVoice(); });

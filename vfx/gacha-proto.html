@@ -3301,6 +3301,10 @@ window.startGacha = function (o) {
   proxy('skill-slot-0', o.slot); proxy('skill-slot-1', o.slot); proxy('table-status-banner');
   document.body.insertAdjacentHTML('beforeend', `<svg style="display:none">${o.symbols}</svg>`);
   state.audioEnabled = o.audio;
+  // Suara gacha memakai mesin SFX game (suara bawaan prototype diganti)
+  const sfx = (n, opt) => { if (o.audio && parent.SFX) parent.SFX.play(n, opt); };
+  playTearSound = () => { sfx(o.isAce ? 'gacha_tear_ace' : 'gacha_tear'); sfx('gacha_deal', { delay: .62 }); };
+  playRevealSound = () => sfx('reveal_' + o.skills[state.chosenIndex].rarity);
   state.tier = o.isAce ? 'LEGENDARY' : 'COMMON';
   state.equippedSkills = [o.owned ? 1 : null, null];
   Object.assign(TIER_CONFIG[state.tier], { stockText: `KARTU ${o.rank} DITARIK DARI STOK!`, modalTitle: o.isAce ? 'GACHA SKILL RARE — MYTHIC' : 'GACHA SKILL COMMON' });
@@ -3324,6 +3328,8 @@ window.startGacha = function (o) {
   const pick = handleSelectCard;
   handleSelectCard = (i, el) => {
     if (state.phase !== 'SELECTING' || state.isFlipping) return;
+    sfx('gacha_select');
+    if (['epic', 'legendary', 'mythic'].includes(o.skills[i].rarity)) sfx('gacha_charge');
     pick(i, el);
     btnModalActionEl.style.visibility = 'hidden';
     const wait = setInterval(() => { if (state.phase === 'REVEALED') { clearInterval(wait); setTimeout(glideToSlot, 1500); } }, 60);
@@ -3347,8 +3353,10 @@ window.startGacha = function (o) {
       const bx = 2 * (1 - e) * e * (x * 0.45) + e * e * x, by = 2 * (1 - e) * e * (y * 0.5 - 80) + e * e * y;
       return { transform: `translate3d(${bx}px,${by}px,0) rotate(${Math.sin(Math.PI * e) * 6}deg) scale(${1 + (end - 1) * e})`, offset: t };
     });
+    sfx('gacha_glide');
     await img.animate(frames, { duration: 950, easing: 'linear', fill: 'forwards' }).finished.catch(() => {});
     document.body.style.pointerEvents = 'none';
+    sfx('gacha_equip');
     o.done(card.id);   // slot asli digambar tepat di bawah kartu
     const cx = to.left + to.width / 2, cy = to.top + to.height / 2;
     spawnShockwaveRing(cx, cy, '#FDE047', 110, 3); spawnBurstParticles(cx, cy, '#FDE047', 24, 0.75);

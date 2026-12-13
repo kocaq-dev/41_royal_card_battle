@@ -35,3 +35,8 @@ Saat game dibuka, pemain langsung masuk ke lobby utama (Beranda). Layar judul/pe
 
 ## Lobby art (update terbaru)
 Layar awal memakai gambar logo + 3 tombol dari `assets/lobby/` (hero, tagline, btn-quick, btn-room, btn-join; semua webp transparan hasil potongan gambar asli). Quick Play membuka pengaturan VS Bot, Buat Room membuka pengaturan room, Gabung Room membuka kolom kode. CSS-nya ada di bagian paling bawah `css/main.css` ("LOBBY ART"). Mau ganti gambar? Timpa file di `assets/lobby/` dengan nama yang sama.
+
+## Efek suara (SFX)
+- Mesin pemutar: `js/sfx.js`. File suara: `assets/sfx/fx/` (boleh ditimpa rekaman sendiri dengan nama sama).
+- Membuat ulang suara: `python3 tools/make_sfx.py` (butuh numpy, scipy, ffmpeg). Nada mengikuti BGM (G mayor).
+- Jika memakai Git di Windows: `git mv -f assets/sfx/oke-giliranku.MP3 assets/sfx/oke-giliranku.mp3`
