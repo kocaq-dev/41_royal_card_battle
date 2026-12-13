@@ -2428,7 +2428,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             return `
                 <div ${index >= 0 ? `data-card-index="${index}"` : ''}
                     class="playing-card sprite-card ${compactClass} ${sizeClasses} ${selectable ? 'selectable cursor-pointer' : ''} ${selected ? 'selected' : ''}"
-                    role="img" aria-label="${card.rank} ${suitObj.name}"><img src="assets/cards/${getDeckStyle()}/${card.rank}${card.suit}.webp" alt="" draggable="false"></div>
+                    role="img" aria-label="${card.rank} ${suitObj.name}"><img src="assets/cards/${getDeckStyle()}/${card.rank}${card.suit}.webp" alt="" draggable="false" onerror="if(!this.dataset.retry){this.dataset.retry=1;var u=this.src.split('?')[0];setTimeout(()=>{this.src=u+'?r='+Date.now();},250);}"></div>
             `;
         }
 

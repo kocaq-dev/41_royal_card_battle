@@ -54,6 +54,8 @@ try {
     while ($listener.Server.IsBound) {
         $client = $listener.AcceptTcpClient()
         try {
+            $client.ReceiveTimeout = 3000
+            $client.SendTimeout = 5000
             $stream = $client.GetStream()
             $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
             $requestLine = $reader.ReadLine()
@@ -90,7 +92,8 @@ try {
                 }
             }
 
-            $head = "HTTP/1.1 $status`r`nContent-Type: $mime`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+            $cache = if ($status -eq '200 OK' -and $mime -match '^(image|audio)/') { 'public, max-age=3600' } else { 'no-store' }
+            $head = "HTTP/1.1 $status`r`nContent-Type: $mime`r`nContent-Length: $($body.Length)`r`nCache-Control: $cache`r`nConnection: close`r`n`r`n"
             $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
             $stream.Write($headBytes, 0, $headBytes.Length)
             if ($method -ne 'HEAD') { $stream.Write($body, 0, $body.Length) }
