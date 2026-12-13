@@ -61,12 +61,16 @@
         const e = document.createElement('div'); e.className = 'vfx-flying-mini-card';
         if (red) { e.style.background = 'linear-gradient(160deg, #87171f 0%, #4d080c 100%)'; e.style.color = '#fde68a'; }
         e.style.left = (a.x - 17) + 'px'; e.style.top = (a.y - 24 + arc) + 'px'; e.textContent = label; document.body.appendChild(e);
-        requestAnimationFrame(() => requestAnimationFrame(() => { e.style.left = (b.x - 17) + 'px'; e.style.top = (b.y - 24) + 'px'; e.style.transform = 'rotate(360deg) scale(1.15)'; }));
+        e.style.transition = 'opacity .25s';
+        e.animate([{ transform: 'none' }, { transform: `translate(${b.x - a.x}px, ${b.y - a.y - arc}px) rotate(360deg) scale(1.15)` }], { duration: 550, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
         setTimeout(() => { e.style.opacity = '0'; setTimeout(() => e.remove(), 260); }, 560);
     }
 
     /* --------------------------------- suara ----------------------------------- */
     let AC = null;
+    function unlockAudio() {   // iOS hanya mengizinkan AudioContext dibuka di dalam sentuhan
+        try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) { }
+    }
     function whoosh(rar, on) {   // desis proyektil (mengikuti pengaturan suara game)
         if (!on) return;
         try {
@@ -101,7 +105,8 @@
             const u = s / 10; sparks(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, [c], 7, .42, 500);
             sparks(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, ['#fff'], 3, .3, 400);
         }, s / 10 * 480);
-        requestAnimationFrame(() => requestAnimationFrame(() => { p.style.left = to.x + 'px'; p.style.top = to.y + 'px'; p.style.transform = 'translate(-50%, -50%) scale(1.42) rotate(360deg)'; }));
+        p.style.transition = 'none';
+        p.animate([{ transform: 'translate(-50%, -50%)' }, { transform: `translate(-50%, -50%) translate(${to.x - from.x}px, ${to.y - from.y}px) scale(1.42) rotate(360deg)` }], { duration: 520, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' });
         setTimeout(() => {
             p.remove(); flash('rgba(255,255,255,1)', hi ? .35 : .18, 240);
             ring(to.x, to.y, c, 0, 210, 5); ring(to.x, to.y, '#fff', 75, 145, 3.5);
@@ -193,8 +198,8 @@
                     at(Bt, false, 1200, () => callout(Bt, `${icon} ${nm}`, c));
             }
         }
-        setTimeout(go, 620);   // beri waktu kartu pop-up tampil dulu
+        setTimeout(go, MOBILE ? 240 : 620);   // beri waktu kartu pop-up tampil dulu
     }
 
-    Object.assign(window.VFX, { skill });
+    Object.assign(window.VFX, { skill, unlockAudio });
 })();

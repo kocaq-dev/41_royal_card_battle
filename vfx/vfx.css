@@ -98,3 +98,14 @@
 /* elemen efek besar: layer sendiri supaya animasi tidak memaksa repaint tiap frame */
 .vfx-shield-dome, .vfx-mystic-eye, .vfx-skip-seal, .vfx-reverse-vortex, .vfx-iblis-vortex, .vfx-dewa-beam, .vfx-dewa-sun, .skill-projectile, .vfx-flying-mini-card, .skill-callout-tag, .attack-announce-banner { will-change: transform, opacity; }
 @media (prefers-reduced-motion: reduce) { .skill-projectile::before { animation: none; } }
+
+/* ---- layar HP ---- */
+@media (max-width: 640px), (max-height: 500px) {
+  .attack-announce-banner { width: max-content; max-width: 92vw; white-space: normal; padding: 6px 14px; border-radius: 18px; }
+  .skill-callout-tag { max-width: 240px; width: max-content; white-space: normal; text-align: center; }
+  .vfx-title { font-size: clamp(24px, 8.5vw, 40px) !important; }
+  .skill-projectile { width: 52px; height: 52px; font-size: 24px; box-shadow: none !important; }
+}
+
+/* Safari iOS: hilangkan jeda ketuk (deteksi double-tap zoom) */
+button, a, [onclick], [role="button"], .playing-card, .pskill-card { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

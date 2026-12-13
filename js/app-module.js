@@ -107,6 +107,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         document.addEventListener('visibilitychange', () => { if (musicCtx) updateMusic(); });
 
         let synth = null;
+        // Safari/iOS: jeda bawaan Tone.js 100 ms dipangkas, dan audio dibuka sejak sentuhan pertama
+        if (typeof Tone !== 'undefined') Tone.context.lookAhead = 0.01;
+        ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => {
+            try { if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') Tone.start(); } catch (e) {}
+            if (window.VFX && VFX.unlockAudio) VFX.unlockAudio();
+        }, true));
         function applySfxVolume() {   // 100% = -10 dB (sama seperti sebelumnya); 0% = senyap
             if (synth) synth.volume.value = sfxVol <= 0 ? -100 : -10 + 20 * Math.log10(sfxVol);
         }
@@ -1993,8 +1999,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         // draw = memutuskan ambil stok / buangan; discard = memilih kartu yang dibuang.
         // Kalau pemain > 4 jatah giliran lebih singkat (20 dtk), jadi jedanya dipersingkat.
         const BOT_THINK_MS = {
-            normal: { draw: [1000, 1800], discard: [1800, 3200] },
-            many:   { draw: [700, 1200],  discard: [1200, 2200] }
+            normal: { draw: [450, 800],  discard: [800, 1300] },
+            many:   { draw: [350, 650],  discard: [600, 1000] }
         };
         function botThinkDelay(phase) {
             const tier = (gameState && gameState.players.length > 4) ? BOT_THINK_MS.many : BOT_THINK_MS.normal;
@@ -2639,7 +2645,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const PROTO_CAST = { shield: 'berlindung', peek: 'penerawang', skip: 'skip', reverse: 'reverse', honesty: 'kejujuran' };
         let castFrame = null, castHide = null;
         function loadCastFrame() {
-            if (castFrame) return;
+            if (castFrame || !(window.VFX_CONFIG || {}).protoCast) return;
             castFrame = document.createElement('iframe');
             castFrame.id = 'cast-frame';
             castFrame.setAttribute('allowtransparency', 'true');
@@ -2927,7 +2933,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             setTimeout(() => {                          // jeda singkat supaya tidak menabrak suara buang kartu
                 if (lastTurnVoiceKey !== key) return;
                 try { turnVoiceAudio.volume = Math.min(1, 0.9 * voiceVol); turnVoiceAudio.currentTime = 0; const pr = turnVoiceAudio.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
-            }, 300);
+            }, 80);
         }
 
         const _unused = 0;

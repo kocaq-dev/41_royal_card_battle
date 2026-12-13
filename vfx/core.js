@@ -8,21 +8,22 @@
 (function () {
     'use strict';
     const RM = false;   // efek skill tetap tampil walau "kurangi animasi" aktif
-    const MOBILE = innerWidth < 640 || /Android|iPhone|iPad/i.test(navigator.userAgent);
+    const MOBILE = Math.min(innerWidth, innerHeight) < 640 || /Android|iPhone|iPad/i.test(navigator.userAgent);
     const CFG = Object.assign({ intensity: 1, shake: true, ambient: true, titleSlam: true, fireworks: true }, window.VFX_CONFIG || {});
     const q = n => Math.max(1, Math.round(n * CFG.intensity));
-    const CAP = Math.round((MOBILE ? 380 : 900) * Math.max(1, CFG.intensity));
+    const CAP = Math.round((MOBILE ? 260 : 900) * Math.max(1, CFG.intensity));
     const TAU = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a);
-    let cv, cx, W = innerWidth, H = innerHeight, dpr = 1, P = [], run = false, last = 0;
+    let cv, cx, W = innerWidth, H = innerHeight, dpr = 1, P = [], run = false, last = 0, avg = 16, Q = 1;   // Q: kualitas adaptif (turun bila frame melambat)
 
     function setup() {
         if (cv) return;
         cv = document.createElement('canvas'); cv.id = 'vfx-canvas';
         cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:98;pointer-events:none';
         document.body.appendChild(cv); cx = cv.getContext('2d'); size();
+        if (MOBILE) Object.defineProperty(cx, 'shadowBlur', { get: () => 0, set: () => { } });   // shadowBlur sangat berat di HP
         addEventListener('resize', size);
     }
-    function size() { dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
+    function size() { dpr = Math.min(devicePixelRatio || 1, MOBILE ? 1.25 : 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; }
 
     const spr = {};
     function sprite(c) {
@@ -34,13 +35,15 @@
     }
 
     function add(o) {
+        if (Q < 1 && o.type !== 'fn' && o.type !== 'flash' && o.type !== 'vig' && o.type !== 'text' && Math.random() > Q) return;
         if (RM || (P.length > CAP && o.type !== 'fn' && P.length > CAP * 2.2)) return; setup();
         P.push(Object.assign({ x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, drag: 0, life: 900, delay: 0, age: 0, size: 8, s1: null, color: '#fff', type: 'glow', rot: 0, vr: 0, a: 1, fo: 1 }, o));
         if (!run) { run = true; last = performance.now(); requestAnimationFrame(loop); }
     }
 
     function loop(t) {
-        const dt = Math.min(.05, (t - last) / 1000); last = t;
+        const dt = Math.min(.05, (t - last) / 1000); avg += (Math.min(100, t - last) - avg) * .1; last = t;
+        Q = avg > 26 ? Math.max(.4, Q - .03) : avg < 19 ? Math.min(1, Q + .01) : Q;
         cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
         for (let i = P.length - 1; i >= 0; i--) {
             const p = P[i];
