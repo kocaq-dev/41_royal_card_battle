@@ -108,6 +108,8 @@ save('cast_common',mix(*slam,(.02,pluck('D6',.25),.3)),-7,.08,.4)
 save('cast_rare',mix(*slam,*arp(('D5','G5','B5'),.05,bell,.6,.03,.45)),-5,.18,.8)
 save('cast_epic',mix(*slam,(0,thump(75,.6),.9),(.04,brass(('E3','B3','G4'),.6,.01,2.5),.6),(.05,shimmer(.6,12),.35)),-3,.25,1.2)
 save('cast_legendary',mix(*slam,(0,thump(60,.9),1),(.03,brass(('G3','D4','G4','B4'),.9,.01,2),.8),(.05,shimmer(1.1,30),.45)),-2,.32,1.6)
+# Mythic: Royal Divine — hentakan rendah, paduan suara sakral, brass kerajaan, resonansi magis.
+save('cast_mythic',mix((0,thump(48,.72),1),(0,whoosh(90,5200,.82,.9),.58),(0,choir(('G3','D4','G4','B4','D5'),1.9,.42),.78),(.18,brass(('G2','D3','G3','B3'),.58,.015,1.7,4200),.78),(.68,brass(('C3','G3','C4','E4','G4'),.68,.02,1.8,4600),.72),(1.18,brass(('D3','A3','D4','Fs4','A4'),.7,.02,1.8,4800),.68),*arp(('G5','B5','D6','G6','B6','D7'),.075,bell,.82,.74,.42),(.92,shimmer(.9,32),.38),(1.12,thump(52,.55),.8)),-1,.3,.55)
 save('fly',mix((0,whoosh(500,3800,.56,.93),1),(0,sweep(300,900,.54,'sin')*np.linspace(0,1,int(.54*SR))**2,.25)),-8)
 hit=(0,thump(120,.3),.8)
 save('hit_shield',mix(hit,*arp(('G5','D6','G6','B6'),.045,bell,1.0,.02,.6),(0,whoosh(300,3000,.6,.4),.45),(0,tone(hz('G3'),.9,3,.08,((1,1),(1.5,.6),(2,.3))),.5)),-4,.3,1.2)

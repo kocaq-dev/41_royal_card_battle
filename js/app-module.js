@@ -116,6 +116,37 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         applySfxVolume();
         function playSound(type, opts) { if (soundEnabled && window.SFX) SFX.play(type, opts); }
 
+        // Voice karakter diputar lokal sesuai peran pemain pada event; satu voice aktif per perangkat.
+        let activeCharacterVoice = null;
+        let lastMatchStartVoiceKey = null;
+        function playCharacterVoice(fileName, localGain = 1) {
+            if (!voiceEnabled || voiceVol <= 0 || document.hidden || !fileName || typeof Audio === 'undefined') return;
+            try {
+                if (activeCharacterVoice) {
+                    activeCharacterVoice.pause();
+                    activeCharacterVoice.currentTime = 0;
+                }
+                const audio = new Audio('assets/voice/' + encodeURIComponent(fileName));
+                activeCharacterVoice = audio;
+                audio.preload = 'auto';
+                audio.volume = Math.max(0, Math.min(1, voiceVol * localGain));
+                if (window.SFX && SFX.onDuck) SFX.onDuck(.42, 3, 0);
+                audio.addEventListener('loadedmetadata', () => {
+                    if (window.SFX && SFX.onDuck && Number.isFinite(audio.duration)) SFX.onDuck(.42, Math.min(6, audio.duration + .2), 0);
+                }, { once: true });
+                audio.onended = () => { if (activeCharacterVoice === audio) activeCharacterVoice = null; };
+                const promise = audio.play();
+                if (promise && promise.catch) promise.catch(err => console.warn('Voice gagal diputar:', fileName, err));
+            } catch (err) { console.warn('Voice gagal diputar:', fileName, err); }
+        }
+        function playMatchStartVoice() {
+            if (!gameState || gameState.status !== 'playing') return;
+            const key = `${roomCode || 'solo'}|${gameState.updatedAt || gameState.turnDeadline || gameState.turnCount || 1}`;
+            if (key === lastMatchStartVoiceKey) return;
+            lastMatchStartVoiceKey = key;
+            playCharacterVoice('satu dek satu tujuan.MP3');
+        }
+
         // =========================================================
         // 3. DEFINISI 7 SKILL BARBAR
         // =========================================================
@@ -806,6 +837,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const prevStatus = gameState ? gameState.status : '';
                 const prevEventNotice = gameState ? gameState.lastEventNotice : '';
                 gameState = snap.data();
+                if ((prevStatus === 'waiting' || prevStatus === 'finished') && gameState.status === 'playing') playMatchStartVoice();
 
                 // Pastikan user sendiri masih ada di daftar pemain room (mencegah ghost state)
                 const amIStillInRoom = (gameState.players || []).some(p => p.id === currentUser.uid);
@@ -976,6 +1008,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 await updateDoc(getRoomDocRef(roomCode), nextState);
             } else {
                 gameState = nextState;
+                playMatchStartVoice();
                 switchView('game');
                 renderGameTable();
                 handleBotAutomationIfHost();
@@ -2667,8 +2700,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (!e || e.id === lastEvtId || Date.now() - (e.ts || 0) > 15000) { if (e) lastEvtId = e.id; return; }
             lastEvtId = e.id;
             const m = getSkillMeta(e.skillId), R = RAR[m.rarity], mine = e.actorId === currentUser.uid;
-            if (e.type === 'use') {   // pakai skill -> pop up besar (dapat skill tetap banner kecil)
-                showSkillPop(e, mine);
+            if (e.type === 'use') {
+                if (mine) {
+                    const voice = e.blocked ? 'yee pake perisai.MP3' : ({
+                        shield: 'perisai aktif.MP3', peek: 'hahaha.MP3', skip: 'yee kocak di skip.MP3',
+                        reverse: 'sial di reverse.MP3', thief: 'dasar maling.MP3', wizard: 'simsalabim.MP3',
+                        impostor: 'gw tandain lu yeh.MP3', swap: 'gw tandain lu yeh.MP3',
+                        devil: 'duduk manis dan tonton aja yaa.MP3', god: 'kemenangan didepan mata.MP3',
+                        honesty: 'haha saatnya melihat semuanya.MP3'
+                    })[e.skillId];
+                    if (voice) playCharacterVoice(voice);
+                } else if (e.skillId === 'peek' && e.targetId === currentUser.uid) {
+                    playCharacterVoice('haduuh jadi keliatan.MP3');
+                }
+                showSkillPop(e, mine);   // pakai skill -> pop up besar (dapat skill tetap banner kecil)
                 rarityFx(m.rarity, innerWidth / 2, innerHeight * 0.45, m.rarity !== 'legendary' && m.rarity !== 'mythic');
                 const proto = playProtoCast(e, m);
                 if (!proto && window.VFX) setTimeout(() => VFX.skill(e.skillId, seatPoint(e.actorId), e.targetId ? seatPoint(e.targetId) : null,
@@ -2900,24 +2945,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             ov.onclick = close; setTimeout(close, perfect ? 3300 : 2500);
         }
 
-        // Suara "oke giliranku" — hanya diputar di perangkat pemain yang sedang dapat giliran
-        // (bot dan giliran pemain lain tidak memicu suara ini)
-        const turnVoiceAudio = (typeof Audio !== 'undefined') ? new Audio('assets/sfx/oke-giliranku.mp3') : null;
-        if (turnVoiceAudio) { turnVoiceAudio.preload = 'auto'; turnVoiceAudio.volume = Math.min(1, 0.9 * voiceVol); }
-        let lastTurnVoiceKey = null;
-        function maybePlayTurnVoice() {
-            if (!gameState || gameState.status !== 'playing') { lastTurnVoiceKey = null; return; }
-            const ap = gameState.players[gameState.turnIndex];
-            if (!ap || ap.isBot || ap.id !== currentUser.uid) return;
-            const key = `${roomCode}-${gameState.turnCount || 0}-${gameState.turnIndex}`;
-            if (key === lastTurnVoiceKey) return;      // giliran yang sama, jangan diputar ulang tiap render
-            lastTurnVoiceKey = key;
-            if (!voiceEnabled || voiceVol <= 0 || !turnVoiceAudio) return;
-            setTimeout(() => {                          // jeda singkat supaya tidak menabrak suara buang kartu
-                if (lastTurnVoiceKey !== key) return;
-                try { turnVoiceAudio.volume = Math.min(1, 0.9 * voiceVol); turnVoiceAudio.currentTime = 0; const pr = turnVoiceAudio.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
-            }, 80);
-        }
+        // Voice otomatis saat pergantian giliran sengaja dinonaktifkan.
 
         const _unused = 0;
         // =========================================================
@@ -3090,7 +3118,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             applyDealVisibility();
             if (noticeCur) applyBannerNotice();
             try { consumeEvent(); if (!deal) runFlights(p); } catch (err) { console.warn('fx', err); }
-            try { if (!deal) maybePlayTurnVoice(); } catch (err) { console.warn('turn voice', err); }
             if (deal && !deal.started) runDealSequence(deal);
         };
 
@@ -3587,9 +3614,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 rowSfx.classList.toggle('is-off', !soundEnabled);
                 rowVoice.classList.toggle('is-off', !voiceEnabled);
             }
-            function previewVoice() {   // contoh suara saat slider dilepas
-                if (!voiceEnabled || voiceVol <= 0 || !turnVoiceAudio) return;
-                try { turnVoiceAudio.volume = Math.min(1, 0.9 * voiceVol); turnVoiceAudio.currentTime = 0; const pr = turnVoiceAudio.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+            function previewVoice() {   // contoh suara karakter saat slider dilepas
+                playCharacterVoice('hahaha.MP3');
             }
             const open = () => { syncUI(); modal.classList.remove('hidden'); lucide.createIcons(); };
             const close = () => modal.classList.add('hidden');
@@ -3606,8 +3632,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             sfxOn.addEventListener('change', () => { soundEnabled = sfxOn.checked; applySfxVolume(); saveSettings(); syncUI(); if (soundEnabled) playSound('select'); });
             sfxRange.addEventListener('input', () => { sfxVol = sfxRange.value / 100; applySfxVolume(); saveSettings(); });
             sfxRange.addEventListener('change', () => playSound('select'));
-            voiceOn.addEventListener('change', () => { voiceEnabled = voiceOn.checked; saveSettings(); syncUI(); previewVoice(); });
-            voiceRange.addEventListener('input', () => { voiceVol = voiceRange.value / 100; saveSettings(); });
+            voiceOn.addEventListener('change', () => {
+                voiceEnabled = voiceOn.checked;
+                if (!voiceEnabled && activeCharacterVoice) { activeCharacterVoice.pause(); activeCharacterVoice.currentTime = 0; activeCharacterVoice = null; }
+                saveSettings(); syncUI(); previewVoice();
+            });
+            voiceRange.addEventListener('input', () => {
+                voiceVol = voiceRange.value / 100;
+                if (voiceVol <= 0 && activeCharacterVoice) { activeCharacterVoice.pause(); activeCharacterVoice.currentTime = 0; activeCharacterVoice = null; }
+                saveSettings();
+            });
             voiceRange.addEventListener('change', previewVoice);
         })();
 

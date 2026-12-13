@@ -5,10 +5,10 @@
     const VARIANTS = { select: 3, draw: 3, discard: 3, deal: 3, riffle: 3 };
     const DUCK = {   // [sisa volume musik, lama detik] saat momen besar
         gacha_ace: [.35, 2.2], reveal_rare: [.6, 1], reveal_epic: [.4, 1.8], reveal_legendary: [.2, 3], reveal_mythic: [.12, 4],
-        cast_epic: [.45, 1.8], cast_legendary: [.3, 2.8], reach41: [.3, 2], victory: [.2, 3], victory41: [.12, 4], defeat: [.3, 2.5]
+        cast_epic: [.45, 1.8], cast_legendary: [.3, 2.8], cast_mythic: [.12, 2.8], reach41: [.3, 2], victory: [.2, 3], victory41: [.12, 4], defeat: [.3, 2.5]
     };
     const NAMES = ('take_discard ui arm cancel tick tick_last gacha_royal gacha_ace gacha_tear gacha_tear_ace gacha_deal gacha_select gacha_charge ' +
-        'reveal_common reveal_rare reveal_epic reveal_legendary reveal_mythic gacha_glide gacha_equip other_got cast_common cast_rare cast_epic cast_legendary fly ' +
+        'reveal_common reveal_rare reveal_epic reveal_legendary reveal_mythic gacha_glide gacha_equip other_got cast_common cast_rare cast_epic cast_legendary cast_mythic fly ' +
         'hit_shield hit_peek hit_skip hit_reverse hit_impostor hit_thief hit_wizard hit_devil hit_god hit_honesty blocked shatter targeted knock reach41 victory victory41 defeat').split(' ')
         .concat(...Object.entries(VARIANTS).map(([k, n]) => Array.from({ length: n }, (_, i) => k + (i + 1))));
     let ctx = null, bus = null, enabled = true, volume = 1;
@@ -60,7 +60,7 @@
     /* Satu kartu skill dilepas. impact = detik sampai proyektil mengenai sasaran (mengikuti animasi). */
     function cast({ skill, rarity, mine, targetMe, blocked, shatter, impact }) {
         const gain = mine || targetMe ? 1 : .65;   // penonton mendengar lebih pelan
-        const tier = rarity === 'mythic' ? 'legendary' : rarity;
+        const tier = rarity === 'mythic' ? 'mythic' : rarity;
         const id = skill === 'swap' ? 'impostor' : skill;
         play('cast_' + tier, { gain });
         if (targetMe) play('targeted', { delay: .12 });
