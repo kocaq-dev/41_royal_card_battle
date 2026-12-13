@@ -1,0 +1,3408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prototipe Sistem Gacha Kartu - Royal Fantasy</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --anim-speed: 1;
+        }
+        /* 4. REVERSE: Pusaran Cincin Arena (Diperbesar 2x = 480px) */
+        @keyframes reverseArenaSpin {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.45) rotate(0deg); }
+            28% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) rotate(-180deg); }
+            75% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-360deg); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.18) rotate(-450deg); }
+        }
+        .vfx-reverse-vortex {
+            position: fixed;
+            z-index: 88;
+            width: 480px;
+            height: 480px;
+            border-radius: 999px;
+            border: 10px dashed #34d399;
+            box-shadow: 0 0 70px rgba(16, 185, 129, 0.85), inset 0 0 48px rgba(52, 211, 153, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 128px;
+            color: #a7f3d0;
+            text-shadow: 0 0 28px #34d399;
+            pointer-events: none;
+            animation: reverseArenaSpin 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: radial-gradient(circle at 50% 42%, #360c14 0%, #1a050b 58%, #090204 100%);
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        .font-royal {
+            font-family: 'Cinzel', serif;
+        }
+
+        /* =========================================================
+           FASE 1: BOOSTER PACK FOIL & HOLOGRAPHIC SHADER
+        ========================================================= */
+        .pack-stage {
+            perspective: 1200px;
+        }
+
+        .booster-pack {
+            width: 245px;
+            height: 350px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.14s ease-out, filter 0.3s ease;
+            cursor: pointer;
+        }
+        @media (min-width: 640px) {
+            .booster-pack {
+                width: 275px;
+                height: 392px;
+            }
+        }
+
+        /* Bergerigi Atas & Bawah Kemasan */
+        .pack-crimp-top {
+            background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 3px, rgba(0,0,0,0.35) 3px, rgba(0,0,0,0.35) 6px);
+            clip-path: polygon(
+                0% 100%, 0% 18%, 4% 0%, 8% 18%, 12% 0%, 16% 18%, 20% 0%, 24% 18%, 28% 0%, 32% 18%,
+                36% 0%, 40% 18%, 44% 0%, 48% 18%, 52% 0%, 56% 18%, 60% 0%, 64% 18%, 68% 0%, 72% 18%,
+                76% 0%, 80% 18%, 84% 0%, 88% 18%, 92% 0%, 96% 18%, 100% 0%, 100% 100%
+            );
+        }
+
+        .pack-crimp-bottom {
+            background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.28) 0px, rgba(255,255,255,0.28) 3px, rgba(0,0,0,0.4) 3px, rgba(0,0,0,0.4) 6px);
+            clip-path: polygon(
+                0% 0%, 100% 0%, 100% 82%, 96% 100%, 92% 82%, 88% 100%, 84% 82%, 80% 100%, 76% 82%,
+                72% 100%, 68% 82%, 64% 100%, 60% 82%, 56% 100%, 52% 82%, 48% 100%, 44% 82%, 40% 100%,
+                36% 82%, 32% 100%, 28% 82%, 24% 100%, 20% 82%, 16% 100%, 12% 82%, 8% 100%, 4% 82%, 0% 100%
+            );
+        }
+
+        /* Tema Warna Foil per Rarity */
+        .foil-common {
+            background: linear-gradient(135deg, #334155 0%, #64748b 25%, #cbd5e1 48%, #475569 52%, #94a3b8 78%, #1e293b 100%);
+            box-shadow: 0 22px 45px rgba(0, 0, 0, 0.8), inset 0 0 18px rgba(255, 255, 255, 0.35);
+        }
+        .foil-rare {
+            background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 25%, #93c5fd 48%, #1d4ed8 52%, #38bdf8 78%, #0f172a 100%);
+            box-shadow: 0 24px 50px rgba(37, 99, 235, 0.45), inset 0 0 20px rgba(191, 219, 254, 0.55);
+        }
+        .foil-epic {
+            background: linear-gradient(135deg, #4a044e 0%, #a21caf 25%, #f5d0fe 48%, #86198f 52%, #d946ef 78%, #2e1065 100%);
+            box-shadow: 0 26px 55px rgba(217, 70, 239, 0.55), inset 0 0 24px rgba(250, 232, 255, 0.65);
+        }
+        .foil-legendary {
+            background: linear-gradient(135deg, #78350f 0%, #d97706 24%, #fef08a 48%, #b45309 52%, #f59e0b 78%, #451a03 100%);
+            box-shadow: 0 28px 65px rgba(245, 158, 11, 0.65), inset 0 0 28px rgba(254, 249, 195, 0.85);
+        }
+
+        .holo-glare {
+            background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.72) 0%, rgba(255, 236, 179, 0.25) 32%, transparent 68%);
+            mix-blend-mode: overlay;
+            pointer-events: none;
+        }
+
+        /* Animasi Robek Strip Atas & Ledakan Kemasan */
+        @keyframes tearStripFly {
+            0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+            35% { transform: translate(32px, -36px) rotate(15deg); opacity: 1; }
+            100% { transform: translate(160px, 190px) rotate(52deg); opacity: 0; }
+        }
+        .tearing-top {
+            animation: tearStripFly calc(0.65s / var(--anim-speed)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes packBurstOut {
+            0% { transform: scale(1); filter: brightness(1); opacity: 1; }
+            45% { transform: scale(1.14); filter: brightness(2.4); opacity: 1; }
+            100% { transform: scale(0.72) translateY(36px); filter: brightness(3); opacity: 0; }
+        }
+        .pack-burst {
+            animation: packBurstOut calc(0.5s / var(--anim-speed)) cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Rotating Sunbeams untuk Tier Meriah (EPIC & LEGENDARY) */
+        @keyframes spinSunbeams {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+        .pack-sunbeams {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 560px;
+            height: 560px;
+            pointer-events: none;
+            z-index: -1;
+            border-radius: 50%;
+            animation: spinSunbeams 16s linear infinite;
+            mask-image: radial-gradient(circle, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 68%);
+            -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 15%, rgba(0,0,0,0) 68%);
+        }
+        .sunbeams-epic {
+            background: repeating-conic-gradient(from 0deg, rgba(217, 70, 239, 0.35) 0deg 12deg, transparent 12deg 24deg);
+        }
+        .sunbeams-legendary {
+            background: repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.45) 0deg 10deg, transparent 10deg 20deg);
+        }
+
+        /* =========================================================
+           FASE 2 & 3: MODAL ROYAL EMAS-KREM & 3 KARTU TERTUTUP
+        ========================================================= */
+        .royal-modal {
+            background: radial-gradient(ellipse at center, #fffdf5 0%, #fbf0ce 65%, #f0d794 100%);
+            border: 4px solid #c6932c;
+            box-shadow:
+                0 0 0 3px #593a08,
+                0 0 0 6px #e5be62,
+                0 25px 60px rgba(0, 0, 0, 0.88),
+                inset 0 0 24px rgba(198, 147, 44, 0.35);
+            position: relative;
+        }
+
+        .royal-modal-inner-border {
+            position: absolute;
+            inset: 7px;
+            border: 2px solid rgba(184, 135, 40, 0.55);
+            border-radius: 17px;
+            pointer-events: none;
+        }
+
+        @keyframes modalPopIn {
+            0% { opacity: 0; transform: scale(0.86) translateY(22px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-enter {
+            animation: modalPopIn calc(0.45s / var(--anim-speed)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Slot Kartu & Animasi Flip */
+        .card-slot {
+            perspective: 1200px;
+            aspect-ratio: 2.35 / 3.45;
+            cursor: pointer;
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, filter 0.45s ease;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform calc(0.65s / var(--anim-speed)) cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        /* Flip Standard (COMMON & RARE) */
+        .card-slot.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        /* Smooth Anticipation Lift (Tanpa Getaran) untuk EPIC & LEGENDARY */
+        .card-slot.charging {
+            z-index: 55 !important;
+            transform: scale(1.08) translateY(-10px);
+            transition: transform calc(0.32s / var(--anim-speed)) cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .card-slot.charging .card-back {
+            box-shadow: 0 0 32px rgba(253, 224, 71, 0.95), 0 0 60px rgba(217, 70, 239, 0.75);
+            border-color: #fef08a;
+        }
+
+        .card-slot.spin-epic .card-inner {
+            transition: transform calc(0.75s / var(--anim-speed)) cubic-bezier(0.22, 1, 0.36, 1);
+            transform: rotateY(540deg);
+        }
+
+        .card-face {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        /* Bagian Belakang Kartu Merah Marun Klasik (Versi Semula) */
+        .card-back {
+            background: linear-gradient(160deg, #87171f 0%, #6b0f15 55%, #4d080c 100%);
+            box-shadow: 0 10px 22px rgba(77, 8, 12, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+            border: 1.5px solid #96222a;
+            border-radius: 14px;
+            transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+        }
+
+        /* Kilau diagonal lembut di pojok kiri atas kartu merah */
+        .card-back::before {
+            content: '';
+            position: absolute;
+            top: -20%;
+            left: -25%;
+            width: 85%;
+            height: 60%;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 75%);
+            transform: rotate(-18deg);
+            pointer-events: none;
+        }
+
+        .card-slot.selectable:hover .card-back {
+            transform: translateY(-9px) scale(1.03);
+            box-shadow: 0 18px 32px rgba(135, 23, 31, 0.48), 0 0 18px rgba(251, 211, 122, 0.65);
+            border-color: #f3c86b;
+        }
+
+        @keyframes starPulse {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 6px rgba(255, 238, 179, 0.85)); }
+            50% { transform: scale(1.16); filter: drop-shadow(0 0 14px rgba(255, 245, 204, 1)); }
+        }
+        .star-sparkle {
+            animation: starPulse 2.6s ease-in-out infinite;
+        }
+
+        /* Bagian Depan Kartu Skill */
+        .card-front {
+            transform: rotateY(180deg);
+            background: linear-gradient(180deg, #fffdf7 0%, #f7ebd2 100%);
+            border: 3px solid #c6932c;
+            box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        /* Kartu Terpilih Pop-Up ke Atas & Tetap Tajam di Depan VFX (Tanpa Bounce/Getar) */
+        @keyframes chosenFloatIdle {
+            0%, 100% {
+                transform: scale(1.24) translateY(-34px) rotateZ(0deg);
+            }
+            50% {
+                transform: scale(1.24) translateY(-41px) rotateZ(0.6deg);
+            }
+        }
+
+        @keyframes cardSelectableIdle {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-6px);
+            }
+        }
+
+        @keyframes cardSelectableIdle {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-5px);
+            }
+        }
+
+        .card-slot.selectable {
+            animation: cardSelectableIdle 3.2s ease-in-out infinite;
+        }
+        .card-slot.selectable:nth-child(2) {
+            animation-delay: 0.45s;
+        }
+        .card-slot.selectable:nth-child(3) {
+            animation-delay: 0.9s;
+        }
+        .card-slot.selectable:hover {
+            animation-play-state: paused;
+        }
+
+        .card-slot.chosen-card {
+            z-index: 60 !important;
+            transform: scale(1.24) translateY(-34px);
+            transition: transform calc(0.5s / var(--anim-speed)) cubic-bezier(0.22, 1, 0.36, 1);
+            animation: chosenFloatIdle 3.6s ease-in-out 0.55s infinite;
+            filter: drop-shadow(0 24px 36px rgba(0, 0, 0, 0.65));
+        }
+
+        /* Aura Rune Mistis Stabil pada Kartu Terpilih (EPIC & LEGENDARY) */
+        .card-slot.chosen-card.arcane-aura .card-front {
+            box-shadow:
+                0 18px 44px rgba(180, 120, 40, 0.55),
+                0 0 34px rgba(251, 211, 122, 0.78),
+                0 0 68px rgba(168, 85, 247, 0.45),
+                0 0 0 2.5px rgba(255, 248, 214, 0.95);
+        }
+
+        .card-slot.chosen-card.legendary-aura .card-front {
+            box-shadow:
+                0 20px 50px rgba(245, 158, 11, 0.65),
+                0 0 42px rgba(253, 224, 71, 0.9),
+                0 0 84px rgba(251, 191, 36, 0.55),
+                0 0 0 3px #fef08a;
+        }
+
+        /* Pendaran hangat di bawah kartu terpilih (Arcane Warm Ground Glow) */
+        .card-slot.chosen-card.arcane-aura::after {
+            content: '';
+            position: absolute;
+            bottom: -28px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 170%;
+            height: 42px;
+            background: radial-gradient(ellipse at center, rgba(245, 185, 95, 0.68) 0%, rgba(192, 132, 252, 0.3) 48%, transparent 74%);
+            filter: blur(8px);
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* Kartu Tidak Terpilih Redup */
+        .card-slot.unpicked-card {
+            opacity: 0.52;
+            filter: saturate(0.45) brightness(0.88);
+            transform: scale(0.93) translateY(8px);
+        }
+
+        /* Lapisan Holografik Pelangi & Kilau Menyapu Diagonal pada Kartu EPIC & LEGENDARY */
+        @keyframes foilGlintSweep {
+            0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+            25% { opacity: 0.85; }
+            55% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+            100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+        }
+
+        .card-holo-foil {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            border-radius: 11px;
+            mix-blend-mode: soft-light;
+            opacity: 0;
+            overflow: hidden;
+            transition: opacity 0.4s ease;
+            z-index: 15;
+        }
+
+        .card-holo-foil::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 48%;
+            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.85) 50%, transparent 100%);
+            opacity: 0;
+        }
+
+        .card-slot.flipped .card-holo-foil.holo-epic::after,
+        .card-slot.flipped .card-holo-foil.holo-legendary::after {
+            animation: foilGlintSweep 3.8s ease-in-out infinite;
+        }
+
+        .card-slot.flipped .card-holo-foil.holo-epic {
+            opacity: 0.48;
+            background: linear-gradient(
+                125deg,
+                rgba(255, 0, 128, 0.18) 0%,
+                rgba(0, 229, 255, 0.42) 28%,
+                rgba(255, 255, 255, 0.68) 48%,
+                rgba(217, 70, 239, 0.45) 68%,
+                rgba(255, 215, 0, 0.25) 100%
+            );
+            background-size: 160% 160%;
+            background-position: 35% 50%;
+        }
+
+        .card-slot.flipped .card-holo-foil.holo-legendary {
+            opacity: 0.62;
+            background: linear-gradient(
+                125deg,
+                rgba(255, 75, 75, 0.25) 0%,
+                rgba(255, 230, 80, 0.58) 25%,
+                rgba(100, 255, 218, 0.45) 45%,
+                rgba(255, 255, 255, 0.78) 52%,
+                rgba(180, 110, 255, 0.48) 72%,
+                rgba(255, 190, 40, 0.34) 100%
+            );
+            background-size: 160% 160%;
+            background-position: 35% 50%;
+        }
+
+        .card-slot.flipped .card-holo-foil.holo-legendary {
+            opacity: 0.55;
+            background: linear-gradient(
+                125deg,
+                rgba(255, 75, 75, 0.2) 0%,
+                rgba(255, 230, 80, 0.52) 25%,
+                rgba(100, 255, 218, 0.42) 45%,
+                rgba(255, 255, 255, 0.72) 52%,
+                rgba(180, 110, 255, 0.42) 72%,
+                rgba(255, 190, 40, 0.28) 100%
+            );
+            background-size: 160% 160%;
+            background-position: 35% 50%;
+        }
+
+        /* Tombol Royal Pill ("LEWATI GACHA INI") */
+        .btn-royal-pill {
+            background: linear-gradient(180deg, #fffef9 0%, #f5ebd1 100%);
+            border: 2.5px solid #5c3a11;
+            box-shadow: 0 4px 0 #472b09, 0 8px 16px rgba(61, 37, 6, 0.25);
+            color: #4a2d0b;
+            transition: all 0.15s ease;
+            cursor: pointer;
+        }
+        .btn-royal-pill:hover {
+            transform: translateY(-2px);
+            background: linear-gradient(180deg, #ffffff 0%, #faefd4 100%);
+            box-shadow: 0 6px 0 #472b09, 0 12px 20px rgba(61, 37, 6, 0.32);
+        }
+        .btn-royal-pill:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #472b09, 0 3px 8px rgba(61, 37, 6, 0.25);
+        }
+
+        /* =========================================================
+           ARENA MEJA PERMAINAN & SLOT KARTU SKILL KANAN BAWAH
+        ========================================================= */
+        .game-arena-bg {
+            background:
+                radial-gradient(ellipse at 50% 25%, rgba(34, 139, 130, 0.35) 0%, transparent 55%),
+                radial-gradient(ellipse at 50% 65%, #3b4b2b 0%, #1c2618 58%, #0c120b 100%);
+        }
+
+        .royal-table-oval {
+            background: radial-gradient(ellipse at center, #1b593c 0%, #0e3824 72%, #082416 100%);
+            border: 6px solid #d49b35;
+            box-shadow:
+                0 0 0 3px #573607,
+                0 18px 40px rgba(0, 0, 0, 0.78),
+                inset 0 0 30px rgba(0, 0, 0, 0.65);
+        }
+
+        .skill-dock-panel {
+            background: linear-gradient(180deg, #fbf0ce 0%, #edd18c 100%);
+            border: 3px solid #b88324;
+            box-shadow: 0 0 0 2px #4d2f06, 0 12px 28px rgba(0, 0, 0, 0.75);
+        }
+
+        .skill-slot-box {
+            background: rgba(138, 102, 42, 0.14);
+            border: 1.5px dashed rgba(112, 76, 20, 0.55);
+            transition: all 0.3s ease;
+        }
+
+        @keyframes slotLandPulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(253, 224, 71, 0.85); }
+            45% { transform: scale(1.08); box-shadow: 0 0 24px 8px rgba(253, 224, 71, 0.75); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(253, 224, 71, 0); }
+        }
+        .slot-landed {
+            animation: slotLandPulse 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Kloning Kartu Terbang Menuju Slot Skill Kanan Bawah */
+        .flying-skill-card {
+            position: fixed;
+            z-index: 80;
+            pointer-events: none;
+            transform-origin: center center;
+            transition:
+                left 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+                top 0.78s cubic-bezier(0.34, 1.25, 0.64, 1),
+                width 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 22px 45px rgba(0, 0, 0, 0.65), 0 0 28px rgba(253, 224, 71, 0.75);
+        }
+
+        /* =========================================================
+           ANIMASI PENARGETAN & SERANGAN SKILL KE PEMAIN
+        ========================================================= */
+        .player-targetable {
+            cursor: pointer !important;
+            box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.95), 0 0 18px rgba(239, 68, 68, 0.75);
+            border-color: #ef4444 !important;
+            z-index: 35;
+        }
+
+        .player-targetable::after {
+            content: '🎯 PILIH';
+            position: absolute;
+            bottom: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #dc2626;
+            color: #fff;
+            font-size: 9px;
+            font-weight: 900;
+            padding: 1px 6px;
+            border-radius: 999px;
+            border: 1px solid #fef08a;
+            white-space: nowrap;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+        }
+
+        .skill-slot-armed {
+            box-shadow: 0 0 0 3px #ef4444, 0 0 20px rgba(239, 68, 68, 0.85) !important;
+        }
+
+        .skill-projectile {
+            position: fixed;
+            z-index: 90;
+            pointer-events: none;
+            width: 68px;
+            height: 68px;
+            border-radius: 999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            transform: translate(-50%, -50%) scale(0.8);
+            transition:
+                left 0.54s cubic-bezier(0.22, 0.9, 0.32, 1),
+                top 0.54s cubic-bezier(0.22, 0.9, 0.32, 1),
+                transform 0.54s cubic-bezier(0.22, 0.9, 0.32, 1);
+        }
+
+        .skill-projectile::before {
+            content: '';
+            position: absolute;
+            inset: -14px;
+            border-radius: 999px;
+            border: 3px dashed rgba(255, 255, 255, 0.85);
+            animation: spinSunbeams 1.2s linear infinite;
+        }
+
+        @keyframes attackBannerPop {
+            0% { opacity: 0; transform: translate(-50%, -18px) scale(0.82); }
+            18% { opacity: 1; transform: translate(-50%, 0px) scale(1.06); }
+            82% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+        }
+        .attack-announce-banner {
+            position: fixed;
+            top: 56px;
+            left: 50%;
+            z-index: 96;
+            pointer-events: none;
+            animation: attackBannerPop 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes floatingActionBadge {
+            0% { opacity: 0; transform: translate(-50%, 6px) scale(0.85); }
+            20% { opacity: 1; transform: translate(-50%, -6px) scale(1.05); }
+            80% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -28px) scale(0.95); }
+        }
+        .skill-callout-tag {
+            position: fixed;
+            z-index: 95;
+            pointer-events: none;
+            animation: floatingActionBadge 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Kartu Skill Keluar dari Sarang & Popup Besar di Layar saat Cast */
+        .active-skill-showcase {
+            position: fixed;
+            z-index: 85;
+            pointer-events: none;
+            border-radius: 18px;
+            background: linear-gradient(180deg, #fffdf7 0%, #f7ebd2 100%);
+            transition:
+                left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.32s ease;
+        }
+
+        /* VFX Khusus 10 Skill Mode Barbar */
+        @keyframes shieldDomeExpand {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+            35% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.05); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
+        }
+        .vfx-shield-dome {
+            position: fixed;
+            z-index: 88;
+            width: 155px;
+            height: 155px;
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.15) 35%, rgba(14, 165, 233, 0.65) 85%, rgba(224, 242, 254, 0.95) 100%);
+            border: 3px solid #bae6fd;
+            box-shadow: 0 0 32px rgba(56, 189, 248, 0.9), inset 0 0 24px rgba(186, 230, 253, 0.85);
+            pointer-events: none;
+            animation: shieldDomeExpand 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes mysticEyeScan {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            25% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+        }
+        .vfx-mystic-eye {
+            position: fixed;
+            z-index: 88;
+            width: 78px;
+            height: 78px;
+            border-radius: 999px;
+            background: radial-gradient(circle, #f3e8ff 10%, #a855f7 60%, transparent 100%);
+            box-shadow: 0 0 28px #c084fc, 0 0 50px #9333ea;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 38px;
+            pointer-events: none;
+            animation: mysticEyeScan 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes skipSealSlam {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) rotate(-35deg); }
+            30% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+            80% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) rotate(0deg); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+        }
+        .vfx-skip-seal {
+            position: fixed;
+            z-index: 88;
+            width: 112px;
+            height: 112px;
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(239, 68, 68, 0.3) 20%, rgba(185, 28, 28, 0.85) 85%, transparent 100%);
+            border: 4px solid #fca5a5;
+            box-shadow: 0 0 32px rgba(239, 68, 68, 0.95);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 52px;
+            pointer-events: none;
+            animation: skipSealSlam 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes iblisVortexSpin {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+            35% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(240deg); }
+            80% { opacity: 0.95; transform: translate(-50%, -50%) scale(1) rotate(540deg); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35) rotate(720deg); }
+        }
+        .vfx-iblis-vortex {
+            position: fixed;
+            z-index: 88;
+            width: 280px;
+            height: 280px;
+            border-radius: 999px;
+            background: conic-gradient(from 0deg, rgba(239, 68, 68, 0.85), rgba(147, 51, 234, 0.4), rgba(220, 38, 38, 0.9), rgba(88, 28, 135, 0.4), rgba(239, 68, 68, 0.85));
+            box-shadow: 0 0 60px rgba(239, 68, 68, 0.9), inset 0 0 40px rgba(0, 0, 0, 0.85);
+            mask-image: radial-gradient(circle, transparent 18%, black 42%, transparent 72%);
+            -webkit-mask-image: radial-gradient(circle, transparent 18%, black 42%, transparent 72%);
+            pointer-events: none;
+            animation: iblisVortexSpin 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes dewaSkyBeam {
+            0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.2); }
+            25% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.15); }
+            80% { opacity: 0.95; transform: translate(-50%, -50%) scaleX(1); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.4); }
+        }
+        .vfx-dewa-beam {
+            position: fixed;
+            z-index: 88;
+            width: 340px;
+            height: 100vh;
+            background: linear-gradient(90deg, transparent 0%, rgba(245, 158, 11, 0.35) 18%, rgba(253, 224, 71, 0.72) 38%, rgba(255, 255, 255, 1) 50%, rgba(253, 224, 71, 0.72) 62%, rgba(245, 158, 11, 0.35) 82%, transparent 100%);
+            box-shadow: 0 0 110px rgba(253, 224, 71, 1);
+            pointer-events: none;
+            animation: dewaSkyBeam 1.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes dewaSunHaloSpin {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+            28% { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(90deg); }
+            82% { opacity: 0.95; transform: translate(-50%, -50%) scale(1) rotate(220deg); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25) rotate(290deg); }
+        }
+        .vfx-dewa-sun {
+            position: fixed;
+            z-index: 87;
+            width: 520px;
+            height: 520px;
+            border-radius: 999px;
+            background: repeating-conic-gradient(from 0deg, rgba(253, 224, 71, 0.75) 0deg 8deg, transparent 8deg 18deg);
+            box-shadow: 0 0 90px rgba(253, 224, 71, 0.9), inset 0 0 50px rgba(255, 255, 255, 0.85);
+            mask-image: radial-gradient(circle, rgba(0,0,0,1) 18%, rgba(0,0,0,0) 70%);
+            -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 18%, rgba(0,0,0,0) 70%);
+            pointer-events: none;
+            animation: dewaSunHaloSpin 1.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .vfx-iblis-vortex {
+            position: fixed;
+            z-index: 88;
+            width: 440px;
+            height: 440px;
+            border-radius: 999px;
+            background: conic-gradient(from 0deg, rgba(239, 68, 68, 0.95), rgba(147, 51, 234, 0.65), rgba(249, 115, 22, 0.95), rgba(88, 28, 135, 0.65), rgba(239, 68, 68, 0.95));
+            box-shadow: 0 0 95px rgba(239, 68, 68, 1), inset 0 0 60px rgba(0, 0, 0, 0.95);
+            mask-image: radial-gradient(circle, transparent 14%, black 38%, transparent 72%);
+            -webkit-mask-image: radial-gradient(circle, transparent 14%, black 38%, transparent 72%);
+            pointer-events: none;
+            animation: iblisVortexSpin 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .vfx-flying-mini-card {
+            position: fixed;
+            z-index: 92;
+            width: 34px;
+            height: 48px;
+            border-radius: 6px;
+            background: linear-gradient(180deg, #fffdf7 0%, #fde68a 100%);
+            border: 2px solid #b45309;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65), 0 0 14px rgba(253, 224, 71, 0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 900;
+            color: #451a03;
+            pointer-events: none;
+            transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1), top 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s ease, opacity 0.25s ease;
+        }
+    </style>
+</head>
+<body class="game-arena-bg text-amber-50 min-h-screen w-screen overflow-hidden relative flex flex-col justify-between">
+
+    <!-- =========================================================================
+         1. ARENA MEJA PERMAINAN LATAR BELAKANG
+    ========================================================================= -->
+    <div id="game-arena" class="fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5 pointer-events-auto">
+        <!-- Pemain Atas (ra ora & Nama Kamu) -->
+        <div class="flex items-start justify-center gap-6 sm:gap-20 pt-10 sm:pt-4">
+            <div data-player-name="ra ora" class="arena-player-card relative bg-[#fbf0ce] border-2 border-[#b88324] rounded-xl p-1.5 sm:p-2 w-20 sm:w-24 text-center shadow-xl transition">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 mx-auto rounded-full bg-indigo-950 border-2 border-amber-500 flex items-center justify-center text-lg sm:text-xl shadow-inner">🧝‍♀️</div>
+                <div class="text-[10px] sm:text-xs font-extrabold text-[#3d2506] truncate mt-1">ra ora</div>
+                <div class="flex justify-center gap-0.5 mt-1">
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                </div>
+            </div>
+
+            <div data-player-name="Nama Kamu" class="arena-player-card relative bg-[#fbf0ce] border-2 border-[#b88324] rounded-xl p-1.5 sm:p-2 w-20 sm:w-24 text-center shadow-xl transition">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 mx-auto rounded-full bg-slate-900 border-2 border-amber-500 flex items-center justify-center text-lg sm:text-xl shadow-inner">🧙‍♀️</div>
+                <div class="text-[10px] sm:text-xs font-extrabold text-[#3d2506] truncate mt-1">Nama Kamu</div>
+                <div class="flex justify-center gap-0.5 mt-1">
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Baris Tengah: Pemain Kiri (meky), Meja Oval Emas, Pemain Kanan (ashoy) -->
+        <div class="flex items-center justify-between gap-2 sm:gap-6 px-1 sm:px-8 my-auto">
+            <div id="player-meky" data-player-name="meky" class="arena-player-card relative bg-[#fbf0ce] border-2 border-[#b88324] rounded-xl p-1.5 sm:p-2 w-20 sm:w-24 text-center shadow-xl transition shrink-0">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 mx-auto rounded-full bg-purple-950 border-2 border-amber-500 flex items-center justify-center text-lg sm:text-xl shadow-inner">🧚‍♀️</div>
+                <div class="text-[10px] sm:text-xs font-extrabold text-[#3d2506] truncate mt-1">meky</div>
+                <div class="flex justify-center gap-0.5 mt-1">
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                </div>
+            </div>
+
+            <!-- Meja Oval Kerajaan -->
+            <div class="flex flex-col items-center flex-1 max-w-xl">
+                <div id="royal-table-center" class="royal-table-oval w-full h-36 sm:h-48 rounded-full flex items-center justify-center gap-4 sm:gap-8 px-6 relative">
+                    <span class="text-sky-300/75 text-2xl sm:text-4xl font-black drop-shadow">↪</span>
+
+                    <!-- Tumpukan Stok Kartu -->
+                    <div class="w-11 h-16 sm:w-14 sm:h-20 rounded-lg bg-gradient-to-b from-[#87171f] to-[#4d080c] border border-amber-300/70 shadow-lg flex flex-col items-center justify-center">
+                        <span class="text-amber-200 font-black text-xs sm:text-sm leading-none">59</span>
+                        <span class="text-[7px] sm:text-[8px] text-amber-100/80 font-bold uppercase tracking-wider mt-0.5">STOK</span>
+                    </div>
+
+                    <!-- Kartu Buangan -->
+                    <div class="w-11 h-16 sm:w-14 sm:h-20 rounded-lg bg-[#fffdf7] border border-amber-600 shadow-lg flex flex-col items-center justify-center text-red-600">
+                        <span class="font-black text-sm sm:text-base leading-none">9♥</span>
+                        <span class="text-[7px] text-stone-600 font-bold mt-1">Buangan</span>
+                    </div>
+
+                    <span class="text-sky-300/75 text-2xl sm:text-4xl font-black drop-shadow">↩</span>
+                </div>
+
+                <div id="table-status-banner" class="mt-2.5 px-3.5 py-1 rounded-full bg-black/75 border border-amber-500/35 text-amber-100 text-[11px] sm:text-xs font-semibold shadow-lg text-center">
+                    ● Tarik Gacha untuk mendapatkan Kartu Skill!
+                </div>
+            </div>
+
+            <div data-player-name="ashoy" class="arena-player-card relative bg-[#fbf0ce] border-2 border-[#b88324] rounded-xl p-1.5 sm:p-2 w-20 sm:w-24 text-center shadow-xl transition shrink-0">
+                <div class="w-10 h-10 sm:w-12 sm:h-12 mx-auto rounded-full bg-rose-950 border-2 border-amber-500 flex items-center justify-center text-lg sm:text-xl shadow-inner">🧝‍♂️</div>
+                <div class="text-[10px] sm:text-xs font-extrabold text-[#3d2506] truncate mt-1">ashoy</div>
+                <div class="flex justify-center gap-0.5 mt-1">
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                    <span class="w-2 h-3 bg-[#7a141b] rounded-[2px]"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Baris Bawah: Profil Diri (diff), Kartu Tangan, & Slot Kartu Skill Kanan Bawah -->
+        <div class="flex items-end justify-between gap-2 sm:gap-4 pb-1">
+            <!-- Profil Diri -->
+            <div id="player-self-diff" class="relative bg-[#fbf0ce] border-2 border-[#b88324] rounded-2xl p-2 sm:p-2.5 w-24 sm:w-32 text-center shadow-2xl shrink-0">
+                <span id="self-shield-badge" class="hidden absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-sky-600 text-white text-[9px] font-black border border-white shadow">🛡️ KEBAL</span>
+                <div class="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-full bg-amber-950 border-2 border-amber-500 flex items-center justify-center text-2xl shadow-inner">😈</div>
+                <div class="text-xs sm:text-sm font-black text-[#3d2506] mt-1">diff</div>
+            </div>
+
+            <!-- Kartu Tangan & Tombol Tarik Gacha Lagi -->
+            <div class="flex flex-col items-center gap-2">
+                <div class="flex items-center gap-2">
+                    <button id="btn-open-gacha-again" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-stone-950 font-extrabold text-xs shadow-lg border border-amber-200 transition cursor-pointer">
+                        ✨ Tarik Gacha Lagi
+                    </button>
+                    <button id="btn-mobile-gacha" class="sm:hidden inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-500 text-stone-950 font-extrabold text-[11px] shadow border border-amber-200">
+                        ✨ Gacha
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-center -space-x-2 sm:space-x-1.5">
+                    <div class="w-12 h-16 sm:w-16 sm:h-24 rounded-lg bg-[#fffdf7] border-2 border-amber-700 shadow-xl flex flex-col justify-between p-1 text-stone-900">
+                        <span class="font-black text-[10px] sm:text-xs leading-none">Q♣</span>
+                        <span class="text-lg sm:text-2xl text-center">👹</span>
+                        <span class="text-[7px] font-extrabold text-center truncate">RANGDA</span>
+                    </div>
+                    <div class="w-12 h-16 sm:w-16 sm:h-24 rounded-lg bg-[#fffdf7] border-2 border-amber-700 shadow-xl flex flex-col justify-between p-1 text-stone-900">
+                        <span class="font-black text-[10px] sm:text-xs leading-none">J♦</span>
+                        <span class="text-lg sm:text-2xl text-center">🦍</span>
+                        <span class="text-[7px] font-extrabold text-center truncate">GENDERUWO</span>
+                    </div>
+                    <div class="w-12 h-16 sm:w-16 sm:h-24 rounded-lg bg-[#fffdf7] border-2 border-amber-700 shadow-xl flex flex-col justify-between p-1 text-stone-900">
+                        <span class="font-black text-[10px] sm:text-xs leading-none">J♥</span>
+                        <span class="text-lg sm:text-2xl text-center">👻</span>
+                        <span class="text-[7px] font-extrabold text-center truncate">POCONG</span>
+                    </div>
+                    <div class="w-12 h-16 sm:w-16 sm:h-24 rounded-lg bg-[#fffdf7] border-2 border-amber-700 shadow-xl flex flex-col justify-between p-1 text-stone-900">
+                        <span class="font-black text-[10px] sm:text-xs leading-none">A♠</span>
+                        <span class="text-lg sm:text-2xl text-center">♠️</span>
+                        <span class="text-[7px] font-extrabold text-center truncate">AS SEKOP</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sarang Tempat Kartu Skill (Pojok Kanan Bawah) -->
+            <div class="skill-dock-panel rounded-2xl p-2 sm:p-2.5 w-36 sm:w-44 shrink-0">
+                <div class="text-center mb-1.5">
+                    <div class="font-royal font-extrabold text-[10px] sm:text-xs text-[#3d2506] leading-tight">KARTU SKILL</div>
+                    <div class="text-[8px] sm:text-[9px] text-[#6e4714] font-semibold">Klik untuk cast skill</div>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    <div id="skill-slot-0" class="skill-slot-box h-20 sm:h-24 rounded-xl flex flex-col items-center justify-center text-[#7a521b] relative overflow-hidden">
+                        <span class="text-xs opacity-60">✨</span>
+                        <span class="text-[9px] sm:text-[10px] font-bold mt-0.5">Kosong</span>
+                    </div>
+                    <div id="skill-slot-1" class="skill-slot-box h-20 sm:h-24 rounded-xl flex flex-col items-center justify-center text-[#7a521b] relative overflow-hidden">
+                        <span class="text-xs opacity-60">✨</span>
+                        <span class="text-[9px] sm:text-[10px] font-bold mt-0.5">Kosong</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         2. OVERLAY GELAP, PARTIKEL 2D, THREE.JS 3D & FLASH
+    ========================================================================= -->
+    <div id="gacha-backdrop" class="fixed inset-0 z-20 bg-black/75 backdrop-blur-[2px] transition-opacity duration-300"></div>
+    <canvas id="fx-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-30"></canvas>
+    <div id="three-vfx-container" class="fixed inset-0 w-full h-full pointer-events-none z-40"></div>
+    <div id="flash-overlay" class="fixed inset-0 bg-white opacity-0 pointer-events-none z-50 transition-opacity duration-150"></div>
+
+    <!-- =========================================================================
+         3. BAR UJI CEPAT TIER & KONTROL DEV TUNING (ATAS LAYAR)
+    ========================================================================= -->
+    <div class="fixed top-2.5 left-2.5 right-2.5 z-50 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-1 bg-stone-950/85 border border-amber-500/40 rounded-full p-1 backdrop-blur-md shadow-xl">
+            <span class="text-[10px] font-bold text-amber-300/80 px-2 hidden sm:inline">Uji Tier:</span>
+            <button data-tier="COMMON" class="quick-tier-btn tier-btn px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-slate-700 text-slate-100 hover:bg-slate-600 transition cursor-pointer">COMMON</button>
+            <button data-tier="RARE" class="quick-tier-btn tier-btn px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-sky-700 text-sky-100 hover:bg-sky-600 transition cursor-pointer">RARE</button>
+            <button data-tier="EPIC" class="quick-tier-btn tier-btn px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-fuchsia-700 text-fuchsia-100 hover:bg-fuchsia-600 transition cursor-pointer">✨ EPIC</button>
+            <button data-tier="LEGENDARY" class="quick-tier-btn tier-btn px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-extrabold bg-amber-600 text-amber-50 hover:bg-amber-500 transition cursor-pointer">👑 LEGENDARY</button>
+        </div>
+
+        <div class="pointer-events-auto flex items-center gap-2">
+            <button id="btn-toggle-audio" class="px-3 py-1.5 rounded-full bg-stone-950/85 hover:bg-stone-900 border border-amber-500/40 text-amber-200 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer">
+                <span id="audio-icon">🔊</span> Audio
+            </button>
+            <button id="btn-toggle-dev" class="px-3 py-1.5 rounded-full bg-stone-950/85 hover:bg-stone-900 border border-amber-500/40 text-amber-200 text-xs font-bold shadow-lg backdrop-blur-md cursor-pointer">
+                ⚙️ Dev Tuning
+            </button>
+        </div>
+    </div>
+
+    <!-- Drawer Dev Tuning -->
+    <div id="dev-panel" class="hidden fixed top-14 right-3 z-50 w-72 sm:w-80 bg-stone-950/95 border border-amber-500/50 rounded-2xl p-4 text-amber-50 shadow-2xl backdrop-blur-md">
+        <div class="flex items-center justify-between border-b border-amber-500/25 pb-2 mb-3">
+            <span class="font-royal font-bold text-sm text-amber-300">DEV TUNING & RNG LOG</span>
+            <button id="btn-close-dev" class="text-amber-300 hover:text-white text-sm font-bold px-1.5 cursor-pointer">✕</button>
+        </div>
+
+        <div class="mb-3">
+            <div class="flex justify-between text-xs text-amber-200/80 mb-1">
+                <span>Kecepatan Animasi</span>
+                <span id="speed-label" class="font-bold text-amber-300">1.00x</span>
+            </div>
+            <input id="speed-slider" type="range" min="0.5" max="2" step="0.25" value="1" class="w-full accent-amber-400 cursor-pointer">
+        </div>
+
+        <button id="btn-dev-reset" class="w-full py-1.5 mb-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-stone-950 font-extrabold text-xs transition cursor-pointer">
+            🔄 Reset ke Kemasan Pack
+        </button>
+
+        <div class="text-[11px] font-bold text-amber-300/80 mb-1">Log RNG & Aksi:</div>
+        <div id="rng-log" class="h-28 overflow-y-auto bg-black/60 rounded-lg p-2 text-[10px] font-mono text-amber-100/85 space-y-1 border border-amber-500/20"></div>
+    </div>
+
+    <!-- =========================================================================
+         4. FASE 1: BOOSTER PACK FOIL INTERAKTIF (TENGAH LAYAR)
+    ========================================================================= -->
+    <div id="phase-pack" class="fixed inset-0 z-30 flex flex-col items-center justify-center px-4">
+        <div id="pack-stock-badge" class="mb-4 px-3.5 py-1 rounded-full bg-rose-950/85 border border-rose-400/50 text-rose-200 text-xs font-extrabold tracking-wide shadow-lg">
+            ✨ KARTU Q DITARIK DARI STOK!
+        </div>
+
+        <div class="pack-stage relative flex items-center justify-center">
+            <div id="pack-sunbeams" class="pack-sunbeams hidden"></div>
+
+            <div id="booster-pack" tabindex="0" role="button" aria-label="Buka Booster Pack" class="booster-pack flex flex-col">
+                <!-- Strip Sobek Atas -->
+                <div id="pack-top-strip" class="pack-crimp-top foil-common h-9 sm:h-10 w-full relative z-10 border-b-2 border-dashed border-white/60 flex items-center justify-center">
+                    <span class="text-[9px] font-black tracking-widest text-white/90 uppercase drop-shadow">✂ SOBEK DI SINI</span>
+                </div>
+
+                <!-- Badan Kemasan Utama -->
+                <div id="pack-body" class="foil-common flex-1 w-full relative flex flex-col items-center justify-between py-5 px-4 border-x border-white/25 overflow-hidden">
+                    <div class="holo-glare absolute inset-0"></div>
+
+                    <div class="relative z-10 px-3 py-0.5 rounded-full bg-black/45 border border-white/30 text-[10px] font-extrabold tracking-widest text-amber-200 uppercase">
+                        ROYAL SKILL PACK
+                    </div>
+
+                    <div class="relative z-10 flex flex-col items-center text-center my-auto">
+                        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-black/35 border-2 border-amber-300/70 flex items-center justify-center text-4xl sm:text-5xl shadow-xl mb-3">
+                            👑
+                        </div>
+                        <h2 class="font-royal font-black text-xl sm:text-2xl text-white tracking-wider drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                            MODE BARBAR
+                        </h2>
+                        <div id="pack-subtitle" class="mt-1 px-3 py-0.5 rounded bg-amber-300 text-stone-950 font-black text-[11px] tracking-widest">
+                            COMMON TIER
+                        </div>
+                    </div>
+
+                    <div class="relative z-10 text-[10px] font-bold text-white/85 tracking-widest uppercase">
+                        PILIH 1 DARI 3 SKILL
+                    </div>
+                </div>
+
+                <!-- Strip Bergerigi Bawah -->
+                <div id="pack-bottom-strip" class="pack-crimp-bottom foil-common h-6 sm:h-7 w-full"></div>
+            </div>
+        </div>
+
+        <p class="mt-5 text-amber-100/90 text-xs sm:text-sm font-semibold tracking-wide animate-pulse text-center">
+            Klik atau geser kemasan untuk membuka segel kartu!
+        </p>
+    </div>
+
+    <!-- =========================================================================
+         5. FASE 2 & 3: MODAL ROYAL EMAS-KREM & 3 KARTU TERTUTUP
+    ========================================================================= -->
+    <div id="phase-selection" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-6">
+        <div class="royal-modal w-full max-w-xl sm:max-w-2xl rounded-[24px] p-5 sm:p-8 pt-8 sm:pt-10 text-center">
+            <div class="royal-modal-inner-border"></div>
+
+            <!-- Emblem Mahkota Atas -->
+            <div class="absolute -top-6 left-1/2 -translate-x-1/2 w-12 h-12 rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 border-2 border-[#593a08] shadow-lg flex items-center justify-center text-xl">
+                👑
+            </div>
+
+            <!-- Badge Stok -->
+            <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-rose-200/85 border border-rose-300 text-rose-900 text-[10px] sm:text-xs font-extrabold tracking-wide mb-2">
+                <span>✨</span>
+                <span id="modal-badge-text">KARTU Q DITARIK DARI STOK!</span>
+            </div>
+
+            <!-- Judul & Subjudul -->
+            <h1 id="modal-title" class="font-royal font-black text-xl sm:text-3xl text-[#3d2506] tracking-wide">
+                GACHA SKILL COMMON
+            </h1>
+            <p id="modal-subtitle" class="text-xs sm:text-sm text-[#5c3a11] font-medium mt-1 mb-5 sm:mb-6">
+                Pilih 1 dari 3 kartu tertutup. Isinya baru terbuka setelah kamu memilih!
+            </p>
+
+            <!-- Grid 3 Kartu Tertutup -->
+            <div id="cards-grid" class="grid grid-cols-3 gap-2.5 sm:gap-5 max-w-lg mx-auto mb-6 sm:mb-7 relative z-20"></div>
+
+            <!-- Tombol Pill Bawah -->
+            <button id="btn-modal-action" class="btn-royal-pill px-6 sm:px-8 py-2.5 rounded-full font-royal font-extrabold text-xs sm:text-sm tracking-wider uppercase relative z-20">
+                LEWATI GACHA INI
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           4. ARSITEKTUR MODULAR VFX 3D PBR REALISTIS
+           - VFX/EnvironmentPBR.js   : Procedural Studio Reflection Cubemap & 3D Lights
+           - VFX/ShaderLibrary.js    : Custom GLSL Shaders (Volumetric Pillar, Fresnel Aura)
+           - VFX/ArcaneAstrolabe.js  : Cincin Logam Emas PBR 3D Berlapis & Ukiran Geometri
+           - VFX/CelestialRibbons.js : Kristal Berlian Transmisi 3D, Pita Plasma & Bara Melayang
+           - VFX/ThreeVFXMaster.js   : Orkestrator Utama Three.js (Reveal & 3D Skill Impact)
+           - VFX/ParticleBurst2D.js  : Gelombang Kejut Berlapis & Bintang Kilau
+        ========================================================================= */
+        const VFX = {};
+
+        /* -------------------------------------------------------------------------
+           MODULE 0: VFX/EnvironmentPBR.js (Studio Environment Map & Lighting 3D)
+        ------------------------------------------------------------------------- */
+        VFX.EnvironmentPBR = {
+            createStudioEnvTexture(renderer) {
+                const pmremGenerator = new THREE.PMREMGenerator(renderer);
+                pmremGenerator.compileEquirectangularShader();
+
+                const envScene = new THREE.Scene();
+                envScene.background = new THREE.Color(0x0b0714);
+
+                // Panel cahaya pantulan hangat & dingin untuk kilau logam realistis
+                const warmPanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(18, 18),
+                    new THREE.MeshBasicMaterial({ color: 0xffe4a0, side: THREE.DoubleSide })
+                );
+                warmPanel.position.set(10, 12, 10);
+                warmPanel.lookAt(0, 0, 0);
+                envScene.add(warmPanel);
+
+                const coolPanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(18, 18),
+                    new THREE.MeshBasicMaterial({ color: 0xa5f3fc, side: THREE.DoubleSide })
+                );
+                coolPanel.position.set(-12, -8, 10);
+                coolPanel.lookAt(0, 0, 0);
+                envScene.add(coolPanel);
+
+                const rimPanel = new THREE.Mesh(
+                    new THREE.PlaneGeometry(24, 10),
+                    new THREE.MeshBasicMaterial({ color: 0xf5d0fe, side: THREE.DoubleSide })
+                );
+                rimPanel.position.set(0, 14, -10);
+                rimPanel.lookAt(0, 0, 0);
+                envScene.add(rimPanel);
+
+                const envRT = pmremGenerator.fromScene(envScene, 0.04);
+                pmremGenerator.dispose();
+                return envRT.texture;
+            },
+
+            setupLighting(scene) {
+                const ambient = new THREE.AmbientLight(0xfff8e7, 0.55);
+                scene.add(ambient);
+
+                const keyLight = new THREE.PointLight(0xffdf85, 3.2, 35);
+                keyLight.position.set(4, 5, 8);
+                scene.add(keyLight);
+
+                const fillLight = new THREE.PointLight(0xd946ef, 2.2, 35);
+                fillLight.position.set(-5, -3, 7);
+                scene.add(fillLight);
+
+                const rimLight = new THREE.DirectionalLight(0xffffff, 1.4);
+                rimLight.position.set(0, 8, -5);
+                scene.add(rimLight);
+
+                return { keyLight, fillLight, rimLight };
+            }
+        };
+
+        /* -------------------------------------------------------------------------
+           MODULE 1: VFX/ShaderLibrary.js
+        ------------------------------------------------------------------------- */
+        VFX.ShaderLibrary = {
+            createLightPillarMaterial() {
+                return new THREE.ShaderMaterial({
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.DoubleSide,
+                    uniforms: {
+                        uColor: { value: new THREE.Color(0xfde047) },
+                        uAccent: { value: new THREE.Color(0xffffff) },
+                        uTime: { value: 0 },
+                        uIntensity: { value: 0.36 }
+                    },
+                    vertexShader: `
+                        varying vec2 vUv;
+                        void main() {
+                            vUv = uv;
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        uniform vec3 uColor;
+                        uniform vec3 uAccent;
+                        uniform float uTime;
+                        uniform float uIntensity;
+                        varying vec2 vUv;
+                        void main() {
+                            float distX = abs(vUv.x - 0.5) * 2.0;
+                            float coreX = pow(max(0.0, 1.0 - distX), 5.0);
+                            float haloX = pow(max(0.0, 1.0 - distX), 2.0);
+                            float distY = abs(vUv.y - 0.5) * 2.0;
+                            float edgeY = pow(max(0.0, 1.0 - distY), 1.35);
+                            float stream1 = 0.82 + 0.18 * sin(vUv.y * 28.0 - uTime * 4.0);
+                            float stream2 = 0.86 + 0.14 * cos(vUv.x * 18.0 + vUv.y * 14.0 - uTime * 2.8);
+                            vec3 finalCol = mix(uColor, uAccent, coreX * 0.8);
+                            float alpha = (haloX * 0.55 + coreX * 0.6) * edgeY * uIntensity * stream1 * stream2;
+                            gl_FragColor = vec4(finalCol, alpha);
+                        }
+                    `
+                });
+            },
+
+            createSupernovaHaloMaterial() {
+                return new THREE.ShaderMaterial({
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.DoubleSide,
+                    uniforms: {
+                        uColor: { value: new THREE.Color(0xfde047) },
+                        uTime: { value: 0 },
+                        uOpacity: { value: 0.78 }
+                    },
+                    vertexShader: `
+                        varying vec2 vUv;
+                        void main() {
+                            vUv = uv;
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        uniform vec3 uColor;
+                        uniform float uTime;
+                        uniform float uOpacity;
+                        varying vec2 vUv;
+
+                        float hash(vec2 p) {
+                            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+                        }
+
+                        float noise(vec2 p) {
+                            vec2 i = floor(p);
+                            vec2 f = fract(p);
+                            f = f * f * (3.0 - 2.0 * f);
+                            float a = hash(i);
+                            float b = hash(i + vec2(1.0, 0.0));
+                            float c = hash(i + vec2(0.0, 1.0));
+                            float d = hash(i + vec2(1.0, 1.0));
+                            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+                        }
+
+                        float fbm(vec2 p) {
+                            float v = 0.0;
+                            float amp = 0.5;
+                            for (int i = 0; i < 4; i++) {
+                                v += amp * noise(p);
+                                p *= 2.05;
+                                amp *= 0.5;
+                            }
+                            return v;
+                        }
+
+                        void main() {
+                            vec2 p = (vUv - 0.5) * 2.0;
+                            float r = length(p);
+                            float angle = atan(p.y, p.x);
+
+                            // Aliran nebula organik melingkar (FBM domain warping)
+                            vec2 swirlUv = vec2(cos(angle * 2.0 + r * 3.0 - uTime * 0.7), sin(angle * 2.0 - r * 2.5 + uTime * 0.6)) * 2.2;
+                            float cloud = fbm(swirlUv + vec2(uTime * 0.25, -uTime * 0.2));
+                            float glow = exp(-r * 2.3) * (1.0 - smoothstep(0.62, 1.0, r));
+                            float wispyRays = 0.65 + 0.55 * fbm(vec2(angle * 3.5 + uTime * 0.4, r * 4.0 - uTime * 0.9));
+                            float alpha = glow * wispyRays * (0.65 + cloud * 0.6) * uOpacity;
+                            vec3 col = mix(uColor, vec3(1.0, 0.98, 0.92), smoothstep(0.55, 0.0, r) * 0.55);
+                            gl_FragColor = vec4(col, alpha);
+                        }
+                    `
+                });
+            },
+
+            createFeatherPlumeMaterial() {
+                return new THREE.ShaderMaterial({
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    side: THREE.DoubleSide,
+                    uniforms: {
+                        uColor: { value: new THREE.Color(0xfde047) },
+                        uAccent: { value: new THREE.Color(0xffffff) },
+                        uTime: { value: 0 },
+                        uSeed: { value: 0 }
+                    },
+                    vertexShader: `
+                        varying vec2 vUv;
+                        void main() {
+                            vUv = uv;
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        uniform vec3 uColor;
+                        uniform vec3 uAccent;
+                        uniform float uTime;
+                        uniform float uSeed;
+                        varying vec2 vUv;
+
+                        void main() {
+                            // Bentuk siluet bulu cahaya melengkung & meruncing lembut
+                            float bend = sin(vUv.y * 3.14159) * 0.14;
+                            float x = (vUv.x - 0.5 - bend) * 2.0;
+                            float widthProfile = sin(pow(vUv.y, 0.75) * 3.14159);
+                            float distFromSpine = abs(x) / max(0.06, widthProfile);
+
+                            // Serat-serat halus bulu (barbules)
+                            float barb = 0.78 + 0.22 * sin((vUv.y * 36.0 - abs(x) * 14.0) - uTime * 2.5 + uSeed);
+                            float spine = exp(-abs(x) * 18.0) * smoothstep(0.0, 0.15, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y));
+                            float body = pow(max(0.0, 1.0 - distFromSpine), 2.1) * barb;
+
+                            float fadeEnds = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.68, 1.0, vUv.y));
+                            float alpha = (body * 0.72 + spine * 0.65) * fadeEnds;
+                            vec3 col = mix(uColor, uAccent, clamp(spine + (1.0 - vUv.y) * 0.35, 0.0, 1.0));
+                            gl_FragColor = vec4(col, alpha);
+                        }
+                    `
+                });
+            },
+
+            createSoftBokehMaterial() {
+                return new THREE.ShaderMaterial({
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    uniforms: {
+                        uColor: { value: new THREE.Color(0xfde047) },
+                        uTime: { value: 0 }
+                    },
+                    vertexShader: `
+                        attribute float aSize;
+                        attribute float aPhase;
+                        varying float vPhase;
+                        uniform float uTime;
+                        void main() {
+                            vPhase = aPhase;
+                            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                            float pulse = 0.75 + 0.35 * sin(uTime * 2.4 + aPhase);
+                            gl_PointSize = aSize * pulse * (180.0 / -mvPosition.z);
+                            gl_Position = projectionMatrix * mvPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        uniform vec3 uColor;
+                        uniform float uTime;
+                        varying float vPhase;
+                        void main() {
+                            vec2 p = (gl_PointCoord - 0.5) * 2.0;
+                            float r = length(p);
+                            if (r > 1.0) discard;
+                            // Bokeh bulat lembut + kilau silang halus
+                            float softDisc = exp(-r * r * 3.4) * (1.0 - r);
+                            float crossFlare = exp(-abs(p.x) * 9.0) * exp(-abs(p.y) * 2.5) + exp(-abs(p.y) * 9.0) * exp(-abs(p.x) * 2.5);
+                            float twinkle = 0.65 + 0.35 * sin(uTime * 3.0 + vPhase);
+                            float alpha = (softDisc * 0.85 + crossFlare * 0.35) * twinkle;
+                            vec3 col = mix(uColor, vec3(1.0), softDisc * 0.65);
+                            gl_FragColor = vec4(col, alpha);
+                        }
+                    `
+                });
+            }
+        };
+
+        /* -------------------------------------------------------------------------
+           MODULE 2: VFX/ArcaneAstrolabe.js (Aliran Plasma & Cincin Organik Halus)
+        ------------------------------------------------------------------------- */
+        VFX.ArcaneAstrolabe = class {
+            constructor(parentGroup) {
+                this.group = new THREE.Group();
+                parentGroup.add(this.group);
+                this.streams = [];
+                this.motes = [];
+                this.build();
+            }
+
+            build() {
+                // 4 Gelombang Plasma Organik Bergelombang (Bukan Torus Polos)
+                const streamConfigs = [
+                    { radius: 2.25, amp: 0.14, freq: 5, tiltX: 0.62, tiltY: 0.25, speedZ: 0.012, tube: 0.022 },
+                    { radius: 2.75, amp: 0.18, freq: 7, tiltX: -0.54, tiltY: -0.32, speedZ: -0.010, tube: 0.018 },
+                    { radius: 3.25, amp: 0.22, freq: 6, tiltX: 0.26, tiltY: 0.58, speedZ: 0.008, tube: 0.016 }
+                ];
+
+                streamConfigs.forEach((cfg, idx) => {
+                    const pts = [];
+                    const steps = 120;
+                    for (let i = 0; i <= steps; i++) {
+                        const a = (i / steps) * Math.PI * 2;
+                        const waveR = cfg.radius + Math.sin(a * cfg.freq + idx) * cfg.amp + Math.cos(a * 3 - idx) * (cfg.amp * 0.6);
+                        const waveZ = Math.sin(a * (cfg.freq - 1)) * 0.16;
+                        pts.push(new THREE.Vector3(Math.cos(a) * waveR, Math.sin(a) * waveR, waveZ));
+                    }
+                    const curve = new THREE.CatmullRomCurve3(pts, true);
+                    const geo = new THREE.TubeGeometry(curve, 128, cfg.tube, 8, true);
+                    const mat = new THREE.MeshBasicMaterial({
+                        color: 0xfbbf24,
+                        transparent: true,
+                        opacity: 0.55,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.rotation.set(cfg.tiltX, cfg.tiltY, 0);
+                    mesh.userData = { speedZ: cfg.speedZ };
+                    this.group.add(mesh);
+                    this.streams.push(mesh);
+                });
+
+                // 90 Titik Debu Cahaya Mengorbit Organik (Soft Bokeh Points)
+                const count = 90;
+                const positions = new Float32Array(count * 3);
+                const sizes = new Float32Array(count);
+                const phases = new Float32Array(count);
+
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const rad = 2.0 + Math.random() * 1.85;
+                    const z = (Math.random() - 0.5) * 1.4;
+                    positions[i * 3] = Math.cos(ang) * rad;
+                    positions[i * 3 + 1] = Math.sin(ang) * rad;
+                    positions[i * 3 + 2] = z;
+                    sizes[i] = 0.28 + Math.random() * 0.55;
+                    phases[i] = Math.random() * Math.PI * 2;
+                    this.motes.push({ ang, rad, z, speed: (0.004 + Math.random() * 0.008) * (i % 2 === 0 ? 1 : -1) });
+                }
+
+                const moteGeo = new THREE.BufferGeometry();
+                moteGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                moteGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+                moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+                this.moteMat = VFX.ShaderLibrary.createSoftBokehMaterial();
+                this.motePoints = new THREE.Points(moteGeo, this.moteMat);
+                this.motePoints.rotation.set(0.32, 0.25, 0);
+                this.group.add(this.motePoints);
+            }
+
+            setTheme(primaryHex) {
+                this.streams.forEach(s => s.material.color.setHex(primaryHex));
+                if (this.moteMat) this.moteMat.uniforms.uColor.value.setHex(primaryHex);
+            }
+
+            update(t = 0) {
+                this.streams.forEach(s => {
+                    s.rotation.z += s.userData.speedZ;
+                });
+                if (this.moteMat && this.motePoints) {
+                    this.moteMat.uniforms.uTime.value = t;
+                    const posAttr = this.motePoints.geometry.attributes.position;
+                    for (let i = 0; i < this.motes.length; i++) {
+                        const m = this.motes[i];
+                        m.ang += m.speed;
+                        const wobble = Math.sin(t * 1.5 + i) * 0.08;
+                        posAttr.setXYZ(i, Math.cos(m.ang) * (m.rad + wobble), Math.sin(m.ang) * (m.rad + wobble), m.z);
+                    }
+                    posAttr.needsUpdate = true;
+                }
+            }
+        };
+
+        /* -------------------------------------------------------------------------
+           MODULE 3: VFX/CelestialRibbons.js (Bulu Cahaya Organik & Kabut Nebula 3D)
+        ------------------------------------------------------------------------- */
+        VFX.CelestialRibbons = class {
+            constructor(parentGroup) {
+                this.group = new THREE.Group();
+                parentGroup.add(this.group);
+                this.ribbons = [];
+                this.wisps = [];
+                this.embers = [];
+                this.build();
+            }
+
+            build() {
+                // 1. Volumetric Shader Light Pillar
+                this.pillarMat = VFX.ShaderLibrary.createLightPillarMaterial();
+                const pillarMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 16), this.pillarMat);
+                pillarMesh.position.z = -0.8;
+                this.group.add(pillarMesh);
+
+                // 2. Organic Nebula Radial Halo
+                this.haloMat = VFX.ShaderLibrary.createSupernovaHaloMaterial();
+                const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 10.2), this.haloMat);
+                haloMesh.position.z = -0.65;
+                this.group.add(haloMesh);
+
+                // 3. Aliran Sutra Cahaya Heliks Halus (Silk Energy Wisps)
+                for (let r = 0; r < 3; r++) {
+                    const points = [];
+                    const turns = 1.75;
+                    const segments = 100;
+                    for (let i = 0; i <= segments; i++) {
+                        const t = i / segments;
+                        const angle = t * Math.PI * 2 * turns + (r * Math.PI * 2) / 3;
+                        const radius = 1.85 + Math.sin(t * Math.PI) * 0.65;
+                        const y = (t - 0.5) * 4.5;
+                        points.push(new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.72));
+                    }
+                    const curve = new THREE.CatmullRomCurve3(points);
+                    const tubeGeo = new THREE.TubeGeometry(curve, 96, 0.018, 8, false);
+                    const tubeMat = new THREE.MeshBasicMaterial({
+                        color: 0xfde047,
+                        transparent: true,
+                        opacity: 0.45,
+                        blending: THREE.AdditiveBlending,
+                        depthWrite: false
+                    });
+                    const ribbon = new THREE.Mesh(tubeGeo, tubeMat);
+                    ribbon.userData = { speedY: r % 2 === 0 ? 0.018 : -0.016 };
+                    this.group.add(ribbon);
+                    this.ribbons.push(ribbon);
+                }
+
+                // 4. 10 Kelopak Cahaya Melayang Organik (Soft Floating Light Wisps)
+                for (let c = 0; c < 10; c++) {
+                    const wispMat = VFX.ShaderLibrary.createFeatherPlumeMaterial();
+                    wispMat.uniforms.uSeed.value = c * 1.3;
+                    const wisp = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.95), wispMat);
+                    const angle = (c / 10) * Math.PI * 2;
+                    wisp.userData = { angle, radius: 2.95, speed: 0.010, phase: c * 0.75, mat: wispMat };
+                    this.group.add(wisp);
+                    this.wisps.push(wisp);
+                }
+
+                // 5. Legendary Imperial Group: Sayap Bulu Cahaya Organik & Mahkota Halo
+                this.legendaryGroup = new THREE.Group();
+                this.legendaryGroup.visible = false;
+                this.group.add(this.legendaryGroup);
+
+                // Sayap Bulu Cahaya Berlapis Kiri & Kanan (8 helai bulu lembut melengkung tiap sisi)
+                this.wingFeathers = [];
+                [-1, 1].forEach(side => {
+                    const wingSide = new THREE.Group();
+                    wingSide.position.set(side * 1.25, 0.15, -0.35);
+                    for (let b = 0; b < 8; b++) {
+                        const featherMat = VFX.ShaderLibrary.createFeatherPlumeMaterial();
+                        featherMat.uniforms.uSeed.value = b * 2.1 + (side > 0 ? 0.5 : 0);
+
+                        const width = 0.85 - b * 0.04;
+                        const length = 2.85 - b * 0.2;
+                        const featherGeo = new THREE.PlaneGeometry(width, length);
+                        // Geser pivot ke pangkal bulu
+                        featherGeo.translate(0, length * 0.45, 0);
+
+                        const feather = new THREE.Mesh(featherGeo, featherMat);
+                        const spreadAngle = side * (-0.38 - b * 0.21);
+                        feather.rotation.z = spreadAngle;
+                        feather.rotation.y = side * (0.18 + b * 0.04);
+                        feather.position.set(side * (0.15 + b * 0.08), 0.35 - b * 0.22, -b * 0.05);
+                        feather.userData = { baseRotZ: spreadAngle, side, idx: b, mat: featherMat };
+                        wingSide.add(feather);
+                        this.wingFeathers.push(feather);
+                    }
+                    this.legendaryGroup.add(wingSide);
+                });
+
+                // Mahkota Halo Cahaya Organik di atas kartu (Bukan Piramida Tajam)
+                this.crownGroup = new THREE.Group();
+                this.crownGroup.position.set(0, 2.55, 0.2);
+                const haloRing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.68, 0.028, 16, 64),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending })
+                );
+                haloRing.rotation.x = Math.PI * 0.42;
+                this.crownGroup.add(haloRing);
+
+                for (let s = 0; s < 5; s++) {
+                    const ang = ((s - 2) / 2.2) * 0.75;
+                    const crestMat = VFX.ShaderLibrary.createFeatherPlumeMaterial();
+                    crestMat.uniforms.uSeed.value = s * 1.7;
+                    const crestGeo = new THREE.PlaneGeometry(0.32, 0.78 - Math.abs(s - 2) * 0.14);
+                    crestGeo.translate(0, 0.32, 0);
+                    const crest = new THREE.Mesh(crestGeo, crestMat);
+                    crest.rotation.z = -ang;
+                    crest.position.set(Math.sin(ang) * 0.35, 0.02, 0);
+                    this.crownGroup.add(crest);
+                }
+                this.legendaryGroup.add(this.crownGroup);
+
+                // 6. 140 Partikel Kunang-Kunang & Bokeh Halus Melayang (Tanpa Bola Keras)
+                const emberCount = 140;
+                const ePos = new Float32Array(emberCount * 3);
+                const eSizes = new Float32Array(emberCount);
+                const ePhases = new Float32Array(emberCount);
+
+                for (let i = 0; i < emberCount; i++) {
+                    const radius = 1.4 + Math.random() * 3.4;
+                    const angle = Math.random() * Math.PI * 2;
+                    const y = (Math.random() - 0.5) * 6.0;
+                    const z = (Math.random() - 0.5) * 3.2;
+                    ePos[i * 3] = Math.cos(angle) * radius;
+                    ePos[i * 3 + 1] = y;
+                    ePos[i * 3 + 2] = z;
+                    eSizes[i] = 0.25 + Math.random() * 0.75;
+                    ePhases[i] = Math.random() * Math.PI * 2;
+                    this.embers.push({
+                        angle,
+                        radius,
+                        y,
+                        z,
+                        speedY: 0.010 + Math.random() * 0.018,
+                        orbitSpeed: (Math.random() - 0.5) * 0.012
+                    });
+                }
+
+                const emberGeo = new THREE.BufferGeometry();
+                emberGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+                emberGeo.setAttribute('aSize', new THREE.BufferAttribute(eSizes, 1));
+                emberGeo.setAttribute('aPhase', new THREE.BufferAttribute(ePhases, 1));
+
+                this.emberMat = VFX.ShaderLibrary.createSoftBokehMaterial();
+                this.emberPoints = new THREE.Points(emberGeo, this.emberMat);
+                this.group.add(this.emberPoints);
+            }
+
+            setTheme(primaryHex, emissiveHex, accentHex, isLeg) {
+                this.pillarMat.uniforms.uColor.value.setHex(primaryHex);
+                this.pillarMat.uniforms.uAccent.value.setHex(accentHex);
+                this.pillarMat.uniforms.uIntensity.value = isLeg ? 0.62 : 0.34;
+
+                this.haloMat.uniforms.uColor.value.setHex(primaryHex);
+                this.haloMat.uniforms.uOpacity.value = isLeg ? 0.92 : 0.68;
+
+                if (this.legendaryGroup) {
+                    this.legendaryGroup.visible = isLeg;
+                }
+
+                this.ribbons.forEach((rib, idx) => {
+                    rib.material.color.setHex(idx === 0 ? accentHex : primaryHex);
+                });
+                this.wisps.forEach(w => {
+                    w.userData.mat.uniforms.uColor.value.setHex(primaryHex);
+                    w.userData.mat.uniforms.uAccent.value.setHex(accentHex);
+                });
+                if (this.emberMat) {
+                    this.emberMat.uniforms.uColor.value.setHex(primaryHex);
+                }
+            }
+
+            update(t) {
+                this.pillarMat.uniforms.uTime.value = t;
+                this.haloMat.uniforms.uTime.value = t;
+
+                if (this.legendaryGroup && this.legendaryGroup.visible) {
+                    this.crownGroup.position.y = 2.52 + Math.sin(t * 1.8) * 0.08;
+                    this.wingFeathers.forEach(f => {
+                        f.userData.mat.uniforms.uTime.value = t;
+                        const flap = Math.sin(t * 1.9 - f.userData.idx * 0.22) * 0.065 * f.userData.side;
+                        f.rotation.z = f.userData.baseRotZ + flap;
+                    });
+                }
+
+                this.ribbons.forEach(rib => { rib.rotation.y += rib.userData.speedY; });
+
+                this.wisps.forEach(w => {
+                    w.userData.mat.uniforms.uTime.value = t;
+                    w.userData.angle += w.userData.speed;
+                    w.position.x = Math.cos(w.userData.angle) * w.userData.radius;
+                    w.position.y = Math.sin(w.userData.angle) * w.userData.radius * 0.56;
+                    w.position.z = Math.sin(w.userData.angle) * 1.1;
+                    w.rotation.z = w.userData.angle + Math.PI * 0.5;
+                });
+
+                if (this.emberMat && this.emberPoints) {
+                    this.emberMat.uniforms.uTime.value = t;
+                    const posAttr = this.emberPoints.geometry.attributes.position;
+                    for (let i = 0; i < this.embers.length; i++) {
+                        const e = this.embers[i];
+                        e.y += e.speedY;
+                        if (e.y > 3.0) e.y = -3.0;
+                        e.angle += e.orbitSpeed;
+                        const sway = Math.sin(t * 1.3 + i) * 0.18;
+                        posAttr.setXYZ(i, Math.cos(e.angle) * e.radius + sway, e.y, e.z);
+                    }
+                    posAttr.needsUpdate = true;
+                }
+            }
+        };
+
+        /* -------------------------------------------------------------------------
+           MODULE 3: VFX/CelestialRibbons.js (Kristal Berlian PBR & Pita Energi 3D)
+        ------------------------------------------------------------------------- */
+        VFX.CelestialRibbons = class {
+            constructor(parentGroup) {
+                this.group = new THREE.Group();
+                parentGroup.add(this.group);
+                this.ribbons = [];
+                this.crystals = [];
+                this.embers = [];
+                this.build();
+            }
+
+            build() {
+                // 1. Volumetric Shader Light Pillar
+                this.pillarMat = VFX.ShaderLibrary.createLightPillarMaterial();
+                const pillarMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 16), this.pillarMat);
+                pillarMesh.position.z = -0.7;
+                this.group.add(pillarMesh);
+
+                // 2. Supernova Radial Halo
+                this.haloMat = VFX.ShaderLibrary.createSupernovaHaloMaterial();
+                const haloMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), this.haloMat);
+                haloMesh.position.z = -0.6;
+                this.group.add(haloMesh);
+
+                // 3. Triple Helical Energy Ribbons 3D
+                for (let r = 0; r < 3; r++) {
+                    const points = [];
+                    const turns = 2.0;
+                    const segments = 90;
+                    for (let i = 0; i <= segments; i++) {
+                        const t = i / segments;
+                        const angle = t * Math.PI * 2 * turns + (r * Math.PI * 2) / 3;
+                        const radius = 1.78 + Math.sin(t * Math.PI) * 0.55;
+                        const y = (t - 0.5) * 4.3;
+                        points.push(new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius * 0.75));
+                    }
+                    const curve = new THREE.CatmullRomCurve3(points);
+                    const tubeGeo = new THREE.TubeGeometry(curve, 80, 0.025, 10, false);
+                    const tubeMat = new THREE.MeshStandardMaterial({
+                        color: 0xffffff,
+                        emissive: 0xfde047,
+                        emissiveIntensity: 1.4,
+                        metalness: 0.5,
+                        roughness: 0.2,
+                        transparent: true,
+                        opacity: 0.85
+                    });
+                    const ribbon = new THREE.Mesh(tubeGeo, tubeMat);
+                    ribbon.userData = { speedY: r % 2 === 0 ? 0.022 : -0.019 };
+                    this.group.add(ribbon);
+                    this.ribbons.push(ribbon);
+                }
+
+                // 4. 8 Kristal Berlian PBR Realistis dengan Kilau Permukaan & Inti Bercahaya
+                const crystalGeo = new THREE.OctahedronGeometry(0.22, 0);
+                for (let c = 0; c < 8; c++) {
+                    const crystalMat = new THREE.MeshPhysicalMaterial({
+                        color: 0xffffff,
+                        emissive: 0xfde047,
+                        emissiveIntensity: 0.45,
+                        metalness: 0.15,
+                        roughness: 0.05,
+                        clearcoat: 1.0,
+                        clearcoatRoughness: 0.05,
+                        reflectivity: 1.0,
+                        flatShading: true
+                    });
+                    const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+                    const angle = (c / 8) * Math.PI * 2;
+                    crystal.userData = { angle, radius: 3.1, speed: 0.013, phase: c * 0.85 };
+                    this.group.add(crystal);
+                    this.crystals.push(crystal);
+                }
+
+                // 5. Legendary Imperial Group: Sayap Cahaya 3D, Mahkota Kristal & Gelombang Supernova
+                this.legendaryGroup = new THREE.Group();
+                this.legendaryGroup.visible = false;
+                this.group.add(this.legendaryGroup);
+
+                // Sayap Cahaya Kiri & Kanan (6 bilah kristal bercahaya tiap sisi)
+                this.wingBlades = [];
+                const bladeGeo = new THREE.ConeGeometry(0.16, 2.2, 4);
+                [-1, 1].forEach(side => {
+                    const wingSide = new THREE.Group();
+                    wingSide.position.set(side * 1.45, 0.1, -0.35);
+                    for (let b = 0; b < 6; b++) {
+                        const bladeMat = new THREE.MeshPhysicalMaterial({
+                            color: 0xfef9c3,
+                            emissive: 0xf59e0b,
+                            emissiveIntensity: 0.75,
+                            metalness: 0.4,
+                            roughness: 0.1,
+                            clearcoat: 1.0,
+                            transparent: true,
+                            opacity: 0.92
+                        });
+                        const blade = new THREE.Mesh(bladeGeo, bladeMat);
+                        const spreadAngle = side * (-0.35 - b * 0.24);
+                        const lenScale = 1.35 - b * 0.14;
+                        blade.scale.set(1, lenScale, 0.35);
+                        blade.rotation.z = spreadAngle;
+                        blade.position.set(side * (0.45 + b * 0.28), 0.75 - b * 0.32, -b * 0.06);
+                        blade.userData = { baseRotZ: spreadAngle, side, idx: b };
+                        wingSide.add(blade);
+                        this.wingBlades.push(blade);
+                    }
+                    this.legendaryGroup.add(wingSide);
+                });
+
+                // Mahkota Kristal 3D Melayang di atas kartu
+                this.crownGroup = new THREE.Group();
+                this.crownGroup.position.set(0, 2.55, 0.25);
+                const crownBase = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.55, 0.055, 16, 48),
+                    new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.7, metalness: 0.95, roughness: 0.12 })
+                );
+                crownBase.rotation.x = Math.PI / 2;
+                this.crownGroup.add(crownBase);
+
+                for (let s = 0; s < 5; s++) {
+                    const ang = (s / 5) * Math.PI * 2;
+                    const spire = new THREE.Mesh(
+                        new THREE.OctahedronGeometry(0.16, 0),
+                        new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xfbbf24, emissiveIntensity: 0.85, clearcoat: 1.0, roughness: 0.05 })
+                    );
+                    spire.scale.set(0.65, 1.8, 0.65);
+                    spire.position.set(Math.cos(ang) * 0.55, 0.22, Math.sin(ang) * 0.55);
+                    this.crownGroup.add(spire);
+                }
+                this.legendaryGroup.add(this.crownGroup);
+
+                // 6. 110 Bara Cahaya & Debu Kristal 3D Melayang (Volumetric 3D Depth)
+                const emberGeo = new THREE.DodecahedronGeometry(0.055, 0);
+                for (let i = 0; i < 110; i++) {
+                    const emberMat = new THREE.MeshStandardMaterial({
+                        color: 0xffffff,
+                        emissive: 0xfde047,
+                        emissiveIntensity: 1.6,
+                        roughness: 0.2
+                    });
+                    const ember = new THREE.Mesh(emberGeo, emberMat);
+                    const radius = 1.6 + Math.random() * 2.9;
+                    const angle = Math.random() * Math.PI * 2;
+                    const y = (Math.random() - 0.5) * 5.6;
+                    const z = (Math.random() - 0.5) * 3.2;
+                    ember.position.set(Math.cos(angle) * radius, y, z);
+                    ember.userData = {
+                        angle,
+                        radius,
+                        speedY: 0.012 + Math.random() * 0.02,
+                        orbitSpeed: (Math.random() - 0.5) * 0.016,
+                        phase: Math.random() * Math.PI * 2
+                    };
+                    this.group.add(ember);
+                    this.embers.push(ember);
+                }
+            }
+
+            setTheme(primaryHex, emissiveHex, accentHex, isLeg) {
+                this.pillarMat.uniforms.uColor.value.setHex(primaryHex);
+                this.pillarMat.uniforms.uAccent.value.setHex(accentHex);
+                this.pillarMat.uniforms.uIntensity.value = isLeg ? 0.62 : 0.34;
+
+                this.haloMat.uniforms.uColor.value.setHex(primaryHex);
+                this.haloMat.uniforms.uOpacity.value = isLeg ? 0.95 : 0.72;
+
+                if (this.legendaryGroup) {
+                    this.legendaryGroup.visible = isLeg;
+                }
+
+                this.ribbons.forEach((rib, idx) => {
+                    rib.material.emissive.setHex(idx === 0 ? accentHex : primaryHex);
+                });
+                this.crystals.forEach(c => {
+                    c.material.color.setHex(accentHex);
+                    c.material.emissive.setHex(emissiveHex);
+                });
+                this.embers.forEach(e => {
+                    e.material.emissive.setHex(primaryHex);
+                });
+            }
+
+            update(t) {
+                this.pillarMat.uniforms.uTime.value = t;
+                this.haloMat.uniforms.uTime.value = t;
+
+                if (this.legendaryGroup && this.legendaryGroup.visible) {
+                    this.crownGroup.rotation.y += 0.025;
+                    this.crownGroup.position.y = 2.55 + Math.sin(t * 1.8) * 0.1;
+                    this.wingBlades.forEach(b => {
+                        const flap = Math.sin(t * 2.1 - b.userData.idx * 0.25) * 0.06 * b.userData.side;
+                        b.rotation.z = b.userData.baseRotZ + flap;
+                    });
+                }
+
+                this.ribbons.forEach(rib => { rib.rotation.y += rib.userData.speedY; });
+
+                this.crystals.forEach(c => {
+                    c.userData.angle += c.userData.speed;
+                    c.position.x = Math.cos(c.userData.angle) * c.userData.radius;
+                    c.position.y = Math.sin(c.userData.angle) * c.userData.radius * 0.58;
+                    c.position.z = Math.sin(c.userData.angle) * 1.15;
+                    c.rotation.y += 0.035;
+                    c.rotation.x += 0.018;
+                    const sc = 0.85 + Math.sin(t * 1.6 + c.userData.phase) * 0.22;
+                    c.scale.set(0.75 * sc, 1.55 * sc, 0.75 * sc);
+                });
+
+                this.embers.forEach(e => {
+                    e.position.y += e.userData.speedY;
+                    if (e.position.y > 2.8) e.position.y = -2.8;
+                    e.userData.angle += e.userData.orbitSpeed;
+                    e.position.x = Math.cos(e.userData.angle) * e.userData.radius;
+                    e.rotation.x += 0.04;
+                    e.rotation.y += 0.04;
+                    const sc = 0.55 + Math.sin(t * 2.2 + e.userData.phase) * 0.45;
+                    e.scale.setScalar(Math.max(0.2, sc));
+                });
+            }
+        };
+
+        /* -------------------------------------------------------------------------
+           MODULE 4: VFX/ThreeVFXMaster.js (Orkestrator Utama Three.js PBR)
+        ------------------------------------------------------------------------- */
+        VFX.ThreeVFXMaster = class {
+            constructor(containerId) {
+                this.container = document.getElementById(containerId);
+                this.supported = typeof THREE !== 'undefined' && !!this.container;
+                this.active = false;
+                this.anchorX = window.innerWidth / 2;
+                this.anchorY = window.innerHeight / 2;
+                this.burstPulse = 0;
+
+                if (!this.supported) return;
+
+                try {
+                    this.scene = new THREE.Scene();
+                    this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+                    this.camera.position.z = 12;
+
+                    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                    this.renderer.toneMappingExposure = 1.25;
+                    this.container.appendChild(this.renderer.domElement);
+
+                    // Studio PBR Environment & Lights
+                    this.scene.environment = VFX.EnvironmentPBR.createStudioEnvTexture(this.renderer);
+                    this.lights = VFX.EnvironmentPBR.setupLighting(this.scene);
+
+                    this.rootGroup = new THREE.Group();
+                    this.rootGroup.visible = false;
+                    this.scene.add(this.rootGroup);
+
+                    this.astrolabe = new VFX.ArcaneAstrolabe(this.rootGroup);
+                    this.celestial = new VFX.CelestialRibbons(this.rootGroup);
+
+                    window.addEventListener('resize', () => this.onResize());
+                    this.animate();
+                } catch (err) {
+                    this.supported = false;
+                }
+            }
+
+            setScreenAnchor(x, y) {
+                this.anchorX = x;
+                this.anchorY = y;
+                if (!this.supported) return;
+
+                const ndcX = (x / window.innerWidth) * 2 - 1;
+                const ndcY = -(y / window.innerHeight) * 2 + 1;
+                const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+                const heightAtZ = 2 * Math.tan(vFov / 2) * this.camera.position.z;
+                const widthAtZ = heightAtZ * this.camera.aspect;
+
+                this.rootGroup.position.set(ndcX * (widthAtZ / 2), ndcY * (heightAtZ / 2), 0);
+                if (this.lights) {
+                    this.lights.keyLight.position.set(this.rootGroup.position.x + 3.5, this.rootGroup.position.y + 4.5, 7);
+                    this.lights.fillLight.position.set(this.rootGroup.position.x - 4.0, this.rootGroup.position.y - 3.0, 6);
+                }
+            }
+
+            triggerBurst(x, y, rarity) {
+                if (!this.supported) return;
+                this.setScreenAnchor(x, y);
+                this.active = true;
+                this.burstPulse = 1.0;
+                this.rootGroup.visible = true;
+                this.rootGroup.scale.set(0.32, 0.32, 0.32);
+
+                const isLeg = rarity === 'LEGENDARY';
+                const primaryHex = isLeg ? 0xfbbf24 : 0xd946ef;
+                const emissiveHex = isLeg ? 0xb45309 : 0x86198f;
+                const accentHex = isLeg ? 0xfef9c3 : 0xf5d0fe;
+
+                if (this.lights) {
+                    this.lights.keyLight.color.setHex(primaryHex);
+                    this.lights.fillLight.color.setHex(isLeg ? 0xfef08a : 0xa855f7);
+                }
+
+                this.astrolabe.setTheme(primaryHex, emissiveHex);
+                this.celestial.setTheme(primaryHex, emissiveHex, accentHex, isLeg);
+            }
+
+            triggerSkillImpact(x, y, colorHexStr, isGrand = false, duration = 1250) {
+                if (!this.supported) return;
+                this.setScreenAnchor(x, y);
+                this.active = true;
+                this.burstPulse = isGrand ? 1.1 : 0.65;
+                this.rootGroup.visible = true;
+                const baseScale = isGrand ? 0.92 : 0.56;
+                this.rootGroup.scale.set(baseScale * 0.45, baseScale * 0.45, baseScale * 0.45);
+
+                const primaryHex = parseInt(colorHexStr.replace('#', ''), 16) || 0xfbbf24;
+                if (this.lights) {
+                    this.lights.keyLight.color.setHex(primaryHex);
+                    this.lights.fillLight.color.setHex(0xffffff);
+                }
+
+                this.astrolabe.setTheme(primaryHex, primaryHex);
+                this.celestial.setTheme(primaryHex, primaryHex, 0xffffff, isGrand);
+
+                clearTimeout(this.impactTimer);
+                this.impactTimer = setTimeout(() => {
+                    this.clear();
+                }, duration);
+            }
+
+            clear() {
+                this.active = false;
+                if (this.supported && this.rootGroup) {
+                    this.rootGroup.visible = false;
+                    if (this.renderer && this.scene && this.camera) {
+                        this.renderer.clear();
+                        this.renderer.render(this.scene, this.camera);
+                    }
+                }
+            }
+
+            onResize() {
+                if (!this.supported) return;
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.setScreenAnchor(this.anchorX, this.anchorY);
+            }
+
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                if (!this.supported || !this.active) return;
+
+                const s = this.rootGroup.scale.x;
+                if (s < 1) {
+                    const next = Math.min(1, s + 0.075);
+                    this.rootGroup.scale.set(next, next, next);
+                }
+
+                if (this.burstPulse > 0) {
+                    this.burstPulse = Math.max(0, this.burstPulse - 0.03);
+                    this.camera.position.z = 12 - Math.sin(this.burstPulse * Math.PI) * 0.8;
+                } else {
+                    this.camera.position.z = 12;
+                }
+
+                const t = performance.now() * 0.002;
+                this.astrolabe.update(t);
+                this.celestial.update(t);
+                this.renderer.render(this.scene, this.camera);
+            }
+        };
+
+        const threeVFX = new VFX.ThreeVFXMaster('three-vfx-container');
+
+        /* -------------------------------------------------------------------------
+           MODULE 5: VFX/ParticleBurst2D.js
+        ------------------------------------------------------------------------- */
+        const fxCanvas = document.getElementById('fx-canvas');
+        const fxCtx = fxCanvas.getContext('2d');
+        let particles = [];
+        let shockwaves2D = [];
+
+        function resizeFxCanvas() {
+            fxCanvas.width = window.innerWidth;
+            fxCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeFxCanvas);
+        resizeFxCanvas();
+
+        function initAmbientStars() {
+            particles = particles.filter(p => !p.ambient);
+            for (let i = 0; i < 42; i++) {
+                particles.push({
+                    x: Math.random() * fxCanvas.width,
+                    y: Math.random() * fxCanvas.height,
+                    vx: (Math.random() - 0.5) * 0.25,
+                    vy: -0.15 - Math.random() * 0.3,
+                    size: 1.2 + Math.random() * 2.2,
+                    color: i % 3 === 0 ? '#fde047' : '#ffffff',
+                    alpha: 0.2 + Math.random() * 0.45,
+                    decay: 0,
+                    ambient: true,
+                    isStar: i % 4 === 0
+                });
+            }
+        }
+        initAmbientStars();
+
+        function spawnBurstParticles(x, y, color, count = 30, speedMult = 1, starShape = false) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (2 + Math.random() * 7) * speedMult;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1.5,
+                    size: starShape ? 4 + Math.random() * 4.5 : 2.2 + Math.random() * 4,
+                    color,
+                    alpha: 1,
+                    decay: 0.014 + Math.random() * 0.018,
+                    ambient: false,
+                    isStar: starShape && i % 2 === 0
+                });
+            }
+        }
+
+        function spawnShockwaveRing(x, y, color, maxRadius = 220, lineWidth = 4) {
+            shockwaves2D.push({
+                x,
+                y,
+                radius: 12,
+                maxRadius,
+                color,
+                lineWidth,
+                alpha: 0.95
+            });
+        }
+
+        function renderFxLoop() {
+            fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+            // Render Shockwaves 2D
+            for (let i = shockwaves2D.length - 1; i >= 0; i--) {
+                const sw = shockwaves2D[i];
+                sw.radius += (sw.maxRadius - sw.radius) * 0.14;
+                sw.alpha -= 0.032;
+                if (sw.alpha <= 0) {
+                    shockwaves2D.splice(i, 1);
+                    continue;
+                }
+                fxCtx.save();
+                fxCtx.beginPath();
+                fxCtx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                fxCtx.strokeStyle = sw.color;
+                fxCtx.globalAlpha = sw.alpha;
+                fxCtx.lineWidth = sw.lineWidth * sw.alpha;
+                fxCtx.stroke();
+                fxCtx.restore();
+            }
+
+            // Render Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                if (p.ambient) {
+                    if (p.y < -10) p.y = fxCanvas.height + 10;
+                    if (p.x < -10) p.x = fxCanvas.width + 10;
+                    if (p.x > fxCanvas.width + 10) p.x = -10;
+                } else {
+                    p.vy += 0.14; // Gravitasi ringan
+                    p.alpha -= p.decay;
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                fxCtx.save();
+                fxCtx.globalAlpha = Math.max(0, p.alpha);
+                fxCtx.fillStyle = p.color;
+                if (p.isStar) {
+                    fxCtx.translate(p.x, p.y);
+                    fxCtx.beginPath();
+                    const rOuter = p.size;
+                    const rInner = p.size * 0.32;
+                    for (let s = 0; s < 8; s++) {
+                        const rad = s % 2 === 0 ? rOuter : rInner;
+                        const ang = (s * Math.PI) / 4;
+                        if (s === 0) fxCtx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                        else fxCtx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+                    }
+                    fxCtx.closePath();
+                    fxCtx.fill();
+                } else {
+                    fxCtx.beginPath();
+                    fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    fxCtx.fill();
+                }
+                fxCtx.restore();
+            }
+
+            requestAnimationFrame(renderFxLoop);
+        }
+        renderFxLoop();
+
+        /* =========================================================================
+           6. DATA SKILL MODE BARBAR, TIER GACHA & AUDIO PROSEDURAL
+        ========================================================================= */
+        const SKILL_POOL = [
+            { id: 'berlindung', name: 'BERLINDUNG', icon: '🛡️', mana: 2, rarity: 'COMMON', targetType: 'SELF', color: '#38bdf8', desc: 'Kebal dari skill lawan selama 2 putaran. Perisai pecah saat kamu ditarget.' },
+            { id: 'skip', name: 'SKIP', icon: '⏭️', mana: 2, rarity: 'COMMON', targetType: 'NEXT_ENEMY', color: '#f87171', desc: 'Lewati giliran 1 pemain setelahmu.' },
+            { id: 'reverse', name: 'REVERSE', icon: '🔄', mana: 2, rarity: 'COMMON', targetType: 'TABLE', color: '#34d399', desc: 'Balik arah giliran pemain di meja.' },
+            { id: 'penerawang', name: 'PENERAWANG', icon: '👁️', mana: 3, rarity: 'RARE', targetType: 'SINGLE_ENEMY', color: '#c084fc', desc: 'Lihat semua kartu milik 1 pemain tanpa mengambilnya.' },
+            { id: 'kejujuran', name: 'KEJUJURAN', icon: '⚖️', mana: 3, rarity: 'RARE', targetType: 'ALL_ENEMIES', color: '#fbbf24', desc: 'Semua pemain bisa melihat kartu di tangan satu sama lain selama 1 putaran.' },
+            { id: 'impostor', name: 'KARTU IMPOSTOR', icon: '🎭', mana: 4, rarity: 'EPIC', targetType: 'SINGLE_ENEMY', color: '#e879f9', desc: 'Tukar kartu terburukmu dengan kartu terbaik lawan.' },
+            { id: 'pencuri', name: 'PENCURI', icon: '🥷', mana: 4, rarity: 'EPIC', targetType: 'SINGLE_ENEMY', color: '#a855f7', desc: 'Lihat kartu 1 pemain, ambil 1 kartu terbaiknya dan tukar dengan kartumu.' },
+            { id: 'pesulap', name: 'PESULAP', icon: '🪄', mana: 4, rarity: 'EPIC', targetType: 'SELF', color: '#d946ef', desc: 'Ubah semua kartumu menjadi 1 jenis pilihanmu.' },
+            { id: 'iblis', name: 'IBLIS', icon: '😈', mana: 5, rarity: 'LEGENDARY', targetType: 'ALL_ENEMIES', color: '#ef4444', desc: 'Acak ulang kartu semua pemain lain. Kartumu tetap aman; pemain Berlindung dilewati.' },
+            { id: 'dewa', name: 'DEWA', icon: '👑', mana: 6, rarity: 'LEGENDARY', targetType: 'TABLE', color: '#fde047', desc: 'Pilih 4 kartu terbaik dari seluruh kartu di meja. Sisanya dibagi acak. Hanya di fase Ambil Kartu.' }
+        ];
+
+        const TIER_CONFIG = {
+            COMMON: {
+                stockText: 'KARTU Q DITARIK DARI STOK!',
+                modalTitle: 'GACHA SKILL COMMON',
+                foilClass: 'foil-common',
+                isMeriah: false,
+                weights: { COMMON: 75, RARE: 20, EPIC: 4, LEGENDARY: 1 }
+            },
+            RARE: {
+                stockText: 'KARTU K DITARIK DARI STOK!',
+                modalTitle: 'GACHA SKILL RARE',
+                foilClass: 'foil-rare',
+                isMeriah: false,
+                weights: { COMMON: 25, RARE: 60, EPIC: 12, LEGENDARY: 3 }
+            },
+            EPIC: {
+                stockText: 'KARTU J DITARIK DARI STOK!',
+                modalTitle: 'GACHA SKILL EPIC',
+                foilClass: 'foil-epic',
+                isMeriah: true,
+                weights: { COMMON: 0, RARE: 15, EPIC: 75, LEGENDARY: 10 }
+            },
+            LEGENDARY: {
+                stockText: 'KARTU AS DITARIK DARI STOK!',
+                modalTitle: 'GACHA SKILL LEGENDARY',
+                foilClass: 'foil-legendary',
+                isMeriah: true,
+                weights: { COMMON: 0, RARE: 0, EPIC: 20, LEGENDARY: 80 }
+            }
+        };
+
+        const RARITY_STYLE = {
+            COMMON: { label: 'COMMON', border: '#94a3b8', badgeBg: 'bg-slate-200 text-slate-800 border-slate-400', holo: '' },
+            RARE: { label: 'RARE', border: '#3b82f6', badgeBg: 'bg-sky-200 text-sky-900 border-sky-400', holo: '' },
+            EPIC: { label: 'EPIC', border: '#c026d3', badgeBg: 'bg-fuchsia-200 text-fuchsia-950 border-fuchsia-400', holo: 'holo-epic' },
+            LEGENDARY: { label: 'LEGENDARY', border: '#f59e0b', badgeBg: 'bg-amber-200 text-amber-950 border-amber-500', holo: 'holo-legendary' }
+        };
+
+        const state = {
+            tier: 'COMMON',
+            phase: 'PACK',
+            isTearing: false,
+            isFlipping: false,
+            isClaiming: false,
+            chosenIndex: -1,
+            cards: [],
+            equippedSkills: [null, null],
+            armedSkillSlot: -1,
+            audioEnabled: true,
+            animSpeed: 1
+        };
+
+        let audioCtx = null;
+        function ensureAudio() {
+            if (!state.audioEnabled) return null;
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        function playTearSound(isMeriah) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const duration = isMeriah ? 0.42 : 0.24;
+            const bufferSize = Math.floor(ctx.sampleRate * duration);
+            const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.4);
+            }
+
+            const noise = ctx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(isMeriah ? 1400 : 1900, now);
+            filter.frequency.exponentialRampToValueAtTime(isMeriah ? 4200 : 2800, now + duration);
+
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(isMeriah ? 0.35 : 0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(ctx.destination);
+            noise.start(now);
+        }
+
+        function playRevealSound(rarity) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const chords = {
+                COMMON: [392.0, 493.88],
+                RARE: [440.0, 554.37, 659.25],
+                EPIC: [523.25, 659.25, 783.99, 1046.5],
+                LEGENDARY: [261.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
+            };
+            const notes = chords[rarity] || chords.COMMON;
+            const isLeg = rarity === 'LEGENDARY';
+
+            notes.forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = isLeg ? (idx < 2 ? 'sawtooth' : 'triangle') : (rarity === 'EPIC' ? 'triangle' : 'sine');
+                const t0 = now + idx * (isLeg ? 0.05 : 0.06);
+                osc.frequency.setValueAtTime(freq, t0);
+
+                gain.gain.setValueAtTime(0.001, t0);
+                gain.gain.linearRampToValueAtTime(isLeg ? 0.18 : 0.16, t0 + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + (isLeg ? 0.95 : 0.55));
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(t0);
+                osc.stop(t0 + (isLeg ? 0.96 : 0.56));
+            });
+        }
+
+        /* =========================================================================
+           7. LOGIKA GACHA, RNG & RENDER UI
+        ========================================================================= */
+        const boosterPackEl = document.getElementById('booster-pack');
+        const packTopStripEl = document.getElementById('pack-top-strip');
+        const packBodyEl = document.getElementById('pack-body');
+        const packBottomStripEl = document.getElementById('pack-bottom-strip');
+        const packSunbeamsEl = document.getElementById('pack-sunbeams');
+        const phasePackEl = document.getElementById('phase-pack');
+        const phaseSelectionEl = document.getElementById('phase-selection');
+        const gachaBackdropEl = document.getElementById('gacha-backdrop');
+        const cardsGridEl = document.getElementById('cards-grid');
+        const flashOverlayEl = document.getElementById('flash-overlay');
+        const btnModalActionEl = document.getElementById('btn-modal-action');
+        const rngLogEl = document.getElementById('rng-log');
+
+        function addLog(text) {
+            const line = document.createElement('div');
+            line.textContent = `• ${text}`;
+            rngLogEl.prepend(line);
+            if (rngLogEl.children.length > 12) {
+                rngLogEl.removeChild(rngLogEl.lastChild);
+            }
+        }
+
+        function rollRarity(weights) {
+            const total = Object.values(weights).reduce((a, b) => a + b, 0);
+            let r = Math.random() * total;
+            for (const [rarity, weight] of Object.entries(weights)) {
+                if (r < weight) return rarity;
+                r -= weight;
+            }
+            return 'COMMON';
+        }
+
+        function generateThreeCards(tier) {
+            const cfg = TIER_CONFIG[tier];
+            const pickedIds = new Set();
+            const result = [];
+
+            for (let i = 0; i < 3; i++) {
+                const targetRarity = rollRarity(cfg.weights);
+                let candidates = SKILL_POOL.filter(c => c.rarity === targetRarity && !pickedIds.has(c.id));
+                if (candidates.length === 0) {
+                    candidates = SKILL_POOL.filter(c => !pickedIds.has(c.id));
+                }
+                const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+                pickedIds.add(chosen.id);
+                result.push(chosen);
+            }
+            return result;
+        }
+
+        function applyTierVisuals(tier) {
+            const cfg = TIER_CONFIG[tier];
+            document.getElementById('pack-stock-badge').textContent = `✨ ${cfg.stockText}`;
+            document.getElementById('modal-badge-text').textContent = cfg.stockText;
+            document.getElementById('modal-title').textContent = cfg.modalTitle;
+            document.getElementById('pack-subtitle').textContent = `${tier} TIER`;
+
+            const foilClasses = ['foil-common', 'foil-rare', 'foil-epic', 'foil-legendary'];
+            [packTopStripEl, packBodyEl, packBottomStripEl].forEach(el => {
+                el.classList.remove(...foilClasses);
+                el.classList.add(cfg.foilClass);
+            });
+
+            packSunbeamsEl.classList.remove('hidden', 'sunbeams-epic', 'sunbeams-legendary');
+            if (tier === 'EPIC') {
+                packSunbeamsEl.classList.add('sunbeams-epic');
+            } else if (tier === 'LEGENDARY') {
+                packSunbeamsEl.classList.add('sunbeams-legendary');
+            } else {
+                packSunbeamsEl.classList.add('hidden');
+            }
+
+            // Highlight active button di Dev Tuning
+            document.querySelectorAll('.tier-btn').forEach(btn => {
+                const isSelected = btn.dataset.tier === tier;
+                btn.classList.toggle('ring-2', isSelected);
+                btn.classList.toggle('ring-amber-300', isSelected);
+            });
+        }
+
+        function renderClosedCards() {
+            cardsGridEl.innerHTML = '';
+            state.cards.forEach((card, index) => {
+                const rStyle = RARITY_STYLE[card.rarity];
+                const slot = document.createElement('div');
+                slot.className = 'card-slot selectable relative';
+                slot.dataset.index = index;
+
+                slot.innerHTML = `
+                    <div class="card-inner">
+                        <!-- Sisi Belakang Merah Marun Klasik (Versi Semula) -->
+                        <div class="card-face card-back flex items-center justify-center">
+                            <svg class="w-7 h-7 sm:w-9 sm:h-9 text-[#fff3cc] star-sparkle" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z"/>
+                            </svg>
+                        </div>
+
+                        <!-- Sisi Depan Kartu Skill -->
+                        <div class="card-face card-front flex flex-col justify-between p-2.5 sm:p-3.5 text-left" style="border-color: ${rStyle.border};">
+                            <div class="card-holo-foil ${rStyle.holo}"></div>
+
+                            <!-- Header Mana & Rarity -->
+                            <div class="flex items-center justify-between gap-1 relative z-10">
+                                <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-sky-600 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow border border-white">
+                                    ${card.mana}
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold border ${rStyle.badgeBg}">
+                                    ${rStyle.label}
+                                </span>
+                            </div>
+
+                            <!-- Ilustrasi Ikon Skill -->
+                            <div class="my-auto flex flex-col items-center justify-center py-2 relative z-10">
+                                <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-amber-100/90 border-2 border-amber-400/70 flex items-center justify-center text-3xl sm:text-4xl shadow-inner">
+                                    ${card.icon}
+                                </div>
+                                <h3 class="font-royal font-extrabold text-xs sm:text-sm text-[#3d2506] text-center mt-2 leading-tight">
+                                    ${card.name}
+                                </h3>
+                            </div>
+
+                            <!-- Deskripsi Efek -->
+                            <div class="bg-amber-950/10 rounded-lg p-1.5 sm:p-2 border border-amber-800/20 relative z-10">
+                                <p class="text-[10px] sm:text-[11px] text-[#4a2d0b] font-semibold leading-snug text-center">
+                                    ${card.desc}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                slot.addEventListener('click', () => handleSelectCard(index, slot));
+                cardsGridEl.appendChild(slot);
+            });
+        }
+
+        function handleOpenPack() {
+            if (state.phase !== 'PACK' || state.isTearing) return;
+            state.isTearing = true;
+
+            const cfg = TIER_CONFIG[state.tier];
+            const rect = boosterPackEl.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            playTearSound(cfg.isMeriah);
+
+            packTopStripEl.classList.add('tearing-top');
+
+            if (cfg.isMeriah) {
+                flashOverlayEl.style.opacity = state.tier === 'LEGENDARY' ? '0.65' : '0.45';
+                setTimeout(() => { flashOverlayEl.style.opacity = '0'; }, 160);
+                spawnShockwaveRing(cx, cy, state.tier === 'LEGENDARY' ? '#FDE047' : '#E879F9', 300, 6);
+                spawnBurstParticles(cx, cy, state.tier === 'LEGENDARY' ? '#FDE047' : '#D946EF', 55, 1.3);
+            } else {
+                flashOverlayEl.style.opacity = '0.2';
+                setTimeout(() => { flashOverlayEl.style.opacity = '0'; }, 110);
+                spawnBurstParticles(cx, cy, '#93C5FD', 20, 0.85);
+            }
+
+            setTimeout(() => {
+                boosterPackEl.classList.add('pack-burst');
+            }, 220 / state.animSpeed);
+
+            setTimeout(() => {
+                state.phase = 'SELECTING';
+                state.isTearing = false;
+                state.cards = generateThreeCards(state.tier);
+                addLog(`Pack ${state.tier}: [${state.cards.map(c => `${c.name} (${c.rarity})`).join(', ')}]`);
+
+                phasePackEl.classList.add('hidden');
+                renderClosedCards();
+
+                btnModalActionEl.textContent = 'LEWATI GACHA INI';
+                document.getElementById('modal-subtitle').textContent = 'Pilih 1 dari 3 kartu tertutup. Isinya baru terbuka setelah kamu memilih!';
+
+                phaseSelectionEl.classList.remove('hidden');
+                phaseSelectionEl.classList.add('flex');
+                const modalCard = phaseSelectionEl.querySelector('.royal-modal');
+                modalCard.classList.remove('modal-enter');
+                void modalCard.offsetWidth;
+                modalCard.classList.add('modal-enter');
+            }, 620 / state.animSpeed);
+        }
+
+        function handleSelectCard(index, chosenSlot) {
+            if (state.phase !== 'SELECTING' || state.isFlipping) return;
+            state.isFlipping = true;
+            state.chosenIndex = index;
+
+            const chosenCard = state.cards[index];
+            const isLegendaryTier = chosenCard.rarity === 'LEGENDARY';
+            const isMeriah = chosenCard.rarity === 'EPIC' || isLegendaryTier;
+
+            const allSlots = Array.from(cardsGridEl.querySelectorAll('.card-slot'));
+            allSlots.forEach(s => s.classList.remove('selectable'));
+
+            const revealAction = () => {
+                const rect = chosenSlot.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+
+                playRevealSound(chosenCard.rarity);
+
+                // Flip kartu terpilih & pop-up ke atas agar terbaca jelas di depan VFX
+                chosenSlot.classList.remove('charging');
+                chosenSlot.classList.add('flipped', 'chosen-card');
+                if (isMeriah) {
+                    chosenSlot.classList.add('spin-epic', 'arcane-aura');
+                    if (isLegendaryTier) {
+                        chosenSlot.classList.add('legendary-aura');
+                    }
+                }
+
+                // Trigger VFX Three.js + 2D Burst pada posisi kartu yang pop up
+                if (isMeriah) {
+                    threeVFX.triggerBurst(cx, cy - 34, chosenCard.rarity);
+                    setTimeout(() => {
+                        const updatedRect = chosenSlot.getBoundingClientRect();
+                        threeVFX.setScreenAnchor(
+                            updatedRect.left + updatedRect.width / 2,
+                            updatedRect.top + updatedRect.height / 2
+                        );
+                    }, 360);
+                } else {
+                    threeVFX.clear();
+                }
+
+                if (isLegendaryTier) {
+                    flashOverlayEl.style.opacity = '0.52';
+                    setTimeout(() => { flashOverlayEl.style.opacity = '0'; }, 190);
+                    spawnShockwaveRing(cx, cy - 34, '#FDE047', 340, 5.5);
+                    setTimeout(() => spawnShockwaveRing(cx, cy - 34, '#FFFFFF', 260, 4), 80);
+                    setTimeout(() => spawnShockwaveRing(cx, cy - 34, '#F59E0B', 420, 3.5), 160);
+                    spawnBurstParticles(cx, cy - 34, '#FDE047', 65, 1.15, true);
+                    spawnBurstParticles(cx, cy - 34, '#FFFFFF', 42, 0.95, true);
+                    spawnBurstParticles(cx, cy - 34, '#F59E0B', 35, 1.05, false);
+                } else if (isMeriah) {
+                    flashOverlayEl.style.opacity = '0.24';
+                    setTimeout(() => { flashOverlayEl.style.opacity = '0'; }, 130);
+                    spawnShockwaveRing(cx, cy - 34, '#E879F9', 205, 3.5);
+                    setTimeout(() => spawnShockwaveRing(cx, cy - 34, '#FDE68A', 150, 2), 90);
+                    spawnBurstParticles(cx, cy - 34, '#E879F9', 32, 0.85, true);
+                    spawnBurstParticles(cx, cy - 34, '#FDE68A', 20, 0.75, true);
+                } else if (chosenCard.rarity === 'RARE') {
+                    spawnBurstParticles(cx, cy - 34, '#38BDF8', 22, 0.8);
+                } else {
+                    spawnBurstParticles(cx, cy - 34, '#FDE68A', 10, 0.6);
+                }
+
+                // Buka 2 kartu lainnya secara redup setelah jeda singkat
+                setTimeout(() => {
+                    allSlots.forEach((slot, idx) => {
+                        if (idx !== index) {
+                            slot.classList.add('flipped', 'unpicked-card');
+                        }
+                    });
+                    state.phase = 'REVEALED';
+                    state.isFlipping = false;
+                    btnModalActionEl.textContent = 'KLAIM SKILL & LANJUT';
+                    document.getElementById('modal-subtitle').textContent = `Kamu mendapatkan ${chosenCard.name} (${chosenCard.rarity})!`;
+                    addLog(`Dipilih: ${chosenCard.name} [${chosenCard.rarity}]`);
+                }, 480 / state.animSpeed);
+            };
+
+            if (isMeriah) {
+                // Anticipation charge sebelum berputar meriah
+                chosenSlot.classList.add('charging');
+                setTimeout(revealAction, 380 / state.animSpeed);
+            } else {
+                revealAction();
+            }
+        }
+
+        function resetToPackPhase() {
+            threeVFX.clear();
+            state.phase = 'PACK';
+            state.isTearing = false;
+            state.isFlipping = false;
+            state.isClaiming = false;
+            state.chosenIndex = -1;
+
+            gachaBackdropEl.classList.remove('opacity-0', 'pointer-events-none');
+            phaseSelectionEl.classList.add('hidden');
+            phaseSelectionEl.classList.remove('flex');
+            phaseSelectionEl.style.opacity = '1';
+
+            packTopStripEl.classList.remove('tearing-top');
+            boosterPackEl.classList.remove('pack-burst');
+            boosterPackEl.style.transform = '';
+            phasePackEl.classList.remove('hidden');
+
+            applyTierVisuals(state.tier);
+        }
+
+        function playSkillAttackSound(rarity) {
+            const ctx = ensureAudio();
+            if (!ctx) return;
+
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = rarity === 'LEGENDARY' || rarity === 'EPIC' ? 'sawtooth' : 'triangle';
+
+            const startFreq = rarity === 'LEGENDARY' ? 620 : rarity === 'EPIC' ? 480 : 360;
+            const endFreq = rarity === 'LEGENDARY' ? 140 : 110;
+            const dur = 0.38;
+
+            osc.frequency.setValueAtTime(startFreq, now);
+            osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.22, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur);
+        }
+
+        function clearTargetSelectionMode() {
+            state.armedSkillSlot = -1;
+            document.querySelectorAll('.skill-slot-armed').forEach(el => {
+                el.classList.remove('skill-slot-armed');
+            });
+            document.querySelectorAll('.arena-player-card').forEach(el => {
+                el.classList.remove('player-targetable');
+                el.onclick = null;
+            });
+        }
+
+        function launchSkillProjectile(fromCoordsOrEl, toEl, card, onImpact) {
+            if (!fromCoordsOrEl || !toEl) {
+                if (onImpact) onImpact();
+                return;
+            }
+            const fRect = typeof fromCoordsOrEl.getBoundingClientRect === 'function'
+                ? fromCoordsOrEl.getBoundingClientRect()
+                : fromCoordsOrEl;
+            const tRect = toEl.getBoundingClientRect();
+
+            const startX = fRect.left + fRect.width / 2;
+            const startY = fRect.top + fRect.height / 2;
+            const endX = tRect.left + tRect.width / 2;
+            const endY = tRect.top + tRect.height / 2;
+
+            // Gelombang peluncuran awal dari kartu
+            spawnShockwaveRing(startX, startY, card.color, 150, 4);
+            spawnBurstParticles(startX, startY, card.color, 26, 0.9, true);
+
+            const proj = document.createElement('div');
+            proj.className = 'skill-projectile';
+            proj.style.left = `${startX}px`;
+            proj.style.top = `${startY}px`;
+            proj.style.background = `radial-gradient(circle, #ffffff 18%, ${card.color} 72%, transparent 100%)`;
+            proj.style.boxShadow = `0 0 32px ${card.color}, 0 0 60px #ffffff`;
+            proj.textContent = card.icon;
+            document.body.appendChild(proj);
+
+            // Jejak partikel berkilau sepanjang lintasan proyektil
+            const trailSteps = 10;
+            for (let s = 1; s <= trailSteps; s++) {
+                const ratio = s / trailSteps;
+                setTimeout(() => {
+                    const tx = startX + (endX - startX) * ratio;
+                    const ty = startY + (endY - startY) * ratio;
+                    spawnBurstParticles(tx, ty, card.color, 7, 0.42, s % 2 === 0);
+                    spawnBurstParticles(tx, ty, '#ffffff', 3, 0.3, true);
+                }, ratio * 480);
+            }
+
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    proj.style.left = `${endX}px`;
+                    proj.style.top = `${endY}px`;
+                    proj.style.transform = 'translate(-50%, -50%) scale(1.42) rotate(360deg)';
+                });
+            });
+
+            setTimeout(() => {
+                proj.remove();
+                // Kilat dampak & ledakan multi-cincin saat proyektil menghantam target
+                flashOverlayEl.style.opacity = card.rarity === 'LEGENDARY' ? '0.35' : '0.18';
+                setTimeout(() => { flashOverlayEl.style.opacity = '0'; }, 120);
+
+                spawnShockwaveRing(endX, endY, card.color, 210, 5);
+                setTimeout(() => spawnShockwaveRing(endX, endY, '#ffffff', 145, 3.5), 75);
+                spawnBurstParticles(endX, endY, card.color, 44, 1.25, true);
+                spawnBurstParticles(endX, endY, '#ffffff', 24, 1.0, true);
+                if (onImpact) onImpact();
+            }, 540);
+        }
+
+        function showAttackBanner(card, subtitle) {
+            const banner = document.createElement('div');
+            banner.className = 'attack-announce-banner px-5 py-2 rounded-full bg-stone-950/95 border-2 text-center shadow-2xl backdrop-blur-md';
+            banner.style.borderColor = card.color;
+            banner.style.boxShadow = `0 12px 35px rgba(0, 0, 0, 0.85), 0 0 28px ${card.color}`;
+            banner.innerHTML = `
+                <div class="font-royal font-black text-xs sm:text-sm tracking-wider text-amber-200 flex items-center justify-center gap-2">
+                    <span class="text-base sm:text-lg">${card.icon}</span>
+                    <span>${card.name}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/15 text-white">${card.rarity}</span>
+                </div>
+                <div class="text-[10px] sm:text-xs font-bold text-white/90 mt-0.5">${subtitle}</div>
+            `;
+            document.body.appendChild(banner);
+            setTimeout(() => banner.remove(), 1850);
+        }
+
+        function consumeSkillSlot(slotIdx) {
+            state.equippedSkills[slotIdx] = null;
+            const slotEl = document.getElementById(`skill-slot-${slotIdx}`);
+            if (!slotEl) return;
+            slotEl.className = 'skill-slot-box h-20 sm:h-24 rounded-xl flex flex-col items-center justify-center text-[#7a521b] relative overflow-hidden';
+            slotEl.style.borderColor = '';
+            slotEl.title = '';
+            slotEl.onclick = null;
+            slotEl.innerHTML = `
+                <span class="text-xs opacity-60">✨</span>
+                <span class="text-[9px] sm:text-[10px] font-bold mt-0.5">Kosong</span>
+            `;
+        }
+
+        function showCalloutOnElement(targetEl, text, accentColor = '#fde047') {
+            if (!targetEl) return;
+            const rect = targetEl.getBoundingClientRect();
+            const badge = document.createElement('div');
+            badge.className = 'skill-callout-tag px-3 py-1 rounded-full bg-stone-950/95 text-white font-extrabold text-[11px] sm:text-xs shadow-xl border whitespace-nowrap';
+            badge.style.left = `${rect.left + rect.width / 2}px`;
+            badge.style.top = `${Math.max(24, rect.top - 10)}px`;
+            badge.style.borderColor = accentColor;
+            badge.style.boxShadow = `0 6px 18px rgba(0, 0, 0, 0.75), 0 0 12px ${accentColor}`;
+            badge.textContent = text;
+            document.body.appendChild(badge);
+            setTimeout(() => badge.remove(), 1500);
+        }
+
+        function spawnTemporaryVfxElement(className, x, y, innerHTML = '', duration = 1200) {
+            const el = document.createElement('div');
+            el.className = className;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            if (innerHTML) el.innerHTML = innerHTML;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), duration);
+            return el;
+        }
+
+        function animateMiniCardFlight(fromEl, toEl, label, isRedBack = false, arcOffsetY = 0) {
+            if (!fromEl || !toEl) return;
+            const fRect = fromEl.getBoundingClientRect();
+            const tRect = toEl.getBoundingClientRect();
+            const startX = fRect.left + fRect.width / 2 - 17;
+            const startY = fRect.top + fRect.height / 2 - 24 + arcOffsetY;
+            const endX = tRect.left + tRect.width / 2 - 17;
+            const endY = tRect.top + tRect.height / 2 - 24;
+
+            const cardEl = document.createElement('div');
+            cardEl.className = 'vfx-flying-mini-card';
+            if (isRedBack) {
+                cardEl.style.background = 'linear-gradient(160deg, #87171f 0%, #4d080c 100%)';
+                cardEl.style.color = '#fde68a';
+            }
+            cardEl.style.left = `${startX}px`;
+            cardEl.style.top = `${startY}px`;
+            cardEl.textContent = label;
+            document.body.appendChild(cardEl);
+
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    cardEl.style.left = `${endX}px`;
+                    cardEl.style.top = `${endY}px`;
+                    cardEl.style.transform = 'rotate(360deg) scale(1.15)';
+                });
+            });
+
+            setTimeout(() => {
+                cardEl.style.opacity = '0';
+                setTimeout(() => cardEl.remove(), 260);
+            }, 560);
+        }
+
+        function executeSkillAnimation(slotIdx, card, chosenEnemyEl = null) {
+            const sourceSlotEl = document.getElementById(`skill-slot-${slotIdx}`);
+            if (!sourceSlotEl || state.isCastingSkill) return;
+
+            state.isCastingSkill = true;
+            clearTargetSelectionMode();
+            const startRect = sourceSlotEl.getBoundingClientRect();
+            consumeSkillSlot(slotIdx);
+
+            // FASE A: Kartu skill keluar dari sarang (slot kanan bawah) & muncul popup besar di layar
+            const rStyle = RARITY_STYLE[card.rarity];
+            const popupWidth = window.innerWidth < 640 ? 225 : 275;
+            const popupHeight = window.innerWidth < 640 ? 315 : 385;
+            const targetLeft = (window.innerWidth - popupWidth) / 2;
+            const targetTop = (window.innerHeight - popupHeight) / 2 - 14;
+            const fixedPopupRect = {
+                left: targetLeft,
+                top: targetTop,
+                width: popupWidth,
+                height: popupHeight
+            };
+
+            const showcaseCard = document.createElement('div');
+            showcaseCard.className = 'active-skill-showcase border-4 flex flex-col justify-between p-4 sm:p-5 text-left';
+            showcaseCard.style.borderWidth = '4px';
+            showcaseCard.style.borderColor = rStyle.border;
+            showcaseCard.style.boxShadow = `0 28px 75px rgba(0,0,0,0.9), 0 0 48px ${card.color}`;
+            showcaseCard.style.left = `${startRect.left}px`;
+            showcaseCard.style.top = `${startRect.top}px`;
+            showcaseCard.style.width = `${startRect.width}px`;
+            showcaseCard.style.height = `${startRect.height}px`;
+            showcaseCard.style.transform = 'scale(0.85) rotate(-6deg)';
+            showcaseCard.innerHTML = `
+                <div class="flex items-center justify-between gap-1.5">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-600 text-white font-black text-sm sm:text-base flex items-center justify-center shadow border-2 border-white">${card.mana}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-extrabold border ${rStyle.badgeBg}">${rStyle.label}</span>
+                </div>
+                <div class="my-auto flex flex-col items-center justify-center py-2">
+                    <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-amber-100/95 border-2 border-amber-400/80 flex items-center justify-center text-5xl sm:text-6xl shadow-inner">
+                        ${card.icon}
+                    </div>
+                    <div class="font-royal font-black text-base sm:text-xl text-[#3d2506] text-center mt-3 leading-tight">
+                        ${card.name}
+                    </div>
+                </div>
+                <div class="bg-amber-950/12 rounded-xl p-2.5 sm:p-3 border border-amber-800/25">
+                    <p class="text-xs sm:text-sm text-[#4a2d0b] font-bold leading-snug text-center">
+                        ${card.desc}
+                    </p>
+                </div>
+            `;
+            document.body.appendChild(showcaseCard);
+
+            // Animasi melesat & membesar ke tengah layar
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    showcaseCard.style.left = `${targetLeft}px`;
+                    showcaseCard.style.top = `${targetTop}px`;
+                    showcaseCard.style.width = `${popupWidth}px`;
+                    showcaseCard.style.height = `${popupHeight}px`;
+                    showcaseCard.style.transform = 'scale(1) rotate(0deg)';
+                });
+            });
+
+            // Kilau partikel saat kartu popup mencapai puncak layar
+            setTimeout(() => {
+                const popCx = targetLeft + popupWidth / 2;
+                const popCy = targetTop + popupHeight / 2;
+                spawnShockwaveRing(popCx, popCy, card.color, 230, 3.5);
+                spawnBurstParticles(popCx, popCy, card.color, 34, 0.95);
+            }, 440);
+
+            // FASE B: Setelah ditampilkan besar di layar, kartu meluncurkan serangan ke target
+            setTimeout(() => {
+                playSkillAttackSound(card.rarity);
+
+                const bannerEl = document.getElementById('table-status-banner');
+                const enemies = Array.from(document.querySelectorAll('.arena-player-card'));
+                const selfEl = document.getElementById('player-self-diff');
+                const tableCenterEl = document.getElementById('royal-table-center');
+                const tRect = tableCenterEl.getBoundingClientRect();
+                const tableCx = tRect.left + tRect.width / 2;
+                const tableCy = tRect.top + tRect.height / 2;
+
+                if (card.id === 'berlindung') {
+                    showAttackBanner(card, 'Mengaktifkan Perisai Berlian Pelindung!');
+                    launchSkillProjectile(fixedPopupRect, selfEl, card, () => {
+                        const sRect = selfEl.getBoundingClientRect();
+                        const sx = sRect.left + sRect.width / 2;
+                        const sy = sRect.top + sRect.height / 2;
+                        threeVFX.triggerSkillImpact(sx, sy, card.color, false, 1150);
+                        spawnTemporaryVfxElement('vfx-shield-dome', sx, sy, '', 1150);
+                        document.getElementById('self-shield-badge').classList.remove('hidden');
+                        showCalloutOnElement(selfEl, '🛡️ PERISAI AKTIF (2 PUTARAN)', card.color);
+                    });
+                    bannerEl.textContent = `🛡️ BERLINDUNG aktif! Kamu kebal dari skill lawan selama 2 putaran.`;
+                    addLog('BERLINDUNG -> Perisai Diri');
+                } else if (card.id === 'penerawang' && chosenEnemyEl) {
+                    const targetName = chosenEnemyEl.dataset.playerName;
+                    showAttackBanner(card, `Memindai Seluruh Kartu ${targetName}!`);
+                    launchSkillProjectile(fixedPopupRect, chosenEnemyEl, card, () => {
+                        const eRect = chosenEnemyEl.getBoundingClientRect();
+                        const ex = eRect.left + eRect.width / 2;
+                        const ey = eRect.top + eRect.height / 2;
+                        threeVFX.triggerSkillImpact(ex, ey, card.color, false, 1200);
+                        spawnTemporaryVfxElement('vfx-mystic-eye', ex, ey - 12, '👁️', 1250);
+                        showCalloutOnElement(chosenEnemyEl, `👁️ KARTU ${targetName.toUpperCase()} TERLIHAT!`, card.color);
+                    });
+                    bannerEl.textContent = `👁️ PENERAWANG memindai semua kartu milik ${targetName}!`;
+                    addLog(`PENERAWANG -> ${targetName}`);
+                } else if (card.id === 'skip') {
+                    const nextEnemy = document.getElementById('player-meky') || enemies[0];
+                    const targetName = nextEnemy.dataset.playerName;
+                    showAttackBanner(card, `Menyegel Giliran ${targetName}!`);
+                    launchSkillProjectile(fixedPopupRect, nextEnemy, card, () => {
+                        const eRect = nextEnemy.getBoundingClientRect();
+                        const ex = eRect.left + eRect.width / 2;
+                        const ey = eRect.top + eRect.height / 2;
+                        threeVFX.triggerSkillImpact(ex, ey, card.color, false, 1100);
+                        spawnTemporaryVfxElement('vfx-skip-seal', ex, ey, '🚫', 1100);
+                        showCalloutOnElement(nextEnemy, `⏭️ GILIRAN ${targetName.toUpperCase()} DILEWATI!`, card.color);
+                    });
+                    bannerEl.textContent = `⏭️ SKIP! Giliran ${targetName} dilewati.`;
+                    addLog(`SKIP -> ${targetName}`);
+                } else if (card.id === 'reverse') {
+                    showAttackBanner(card, 'Membalikkan Arah Putaran Meja!');
+                    launchSkillProjectile(fixedPopupRect, tableCenterEl, card, () => {
+                        threeVFX.triggerSkillImpact(tableCx, tableCy, card.color, false, 1300);
+                        spawnTemporaryVfxElement('vfx-reverse-vortex', tableCx, tableCy, '🔄', 1350);
+                        spawnShockwaveRing(tableCx, tableCy, '#34d399', 520, 6);
+                        showCalloutOnElement(tableCenterEl, '🔄 ARAH GILIRAN DIBALIK!', card.color);
+                    });
+                    bannerEl.textContent = `🔄 REVERSE! Arah giliran pemain di meja dibalik.`;
+                    addLog('REVERSE -> Meja');
+                } else if (card.id === 'impostor' && chosenEnemyEl) {
+                    const targetName = chosenEnemyEl.dataset.playerName;
+                    showAttackBanner(card, `Menukar Kartu Terburuk dengan ${targetName}!`);
+                    launchSkillProjectile(fixedPopupRect, chosenEnemyEl, card, () => {
+                        const eRect = chosenEnemyEl.getBoundingClientRect();
+                        const sRect = selfEl.getBoundingClientRect();
+                        const ex = eRect.left + eRect.width / 2;
+                        const ey = eRect.top + eRect.height / 2;
+                        threeVFX.triggerSkillImpact(ex, ey, card.color, false, 1250);
+                        spawnShockwaveRing(ex, ey, '#e879f9', 180, 4);
+                        spawnShockwaveRing(sRect.left + sRect.width / 2, sRect.top + sRect.height / 2, '#fde047', 180, 4);
+                        animateMiniCardFlight(selfEl, chosenEnemyEl, '2♣', true, -18);
+                        setTimeout(() => {
+                            animateMiniCardFlight(chosenEnemyEl, selfEl, 'A♥', false, 18);
+                        }, 120);
+                        showCalloutOnElement(chosenEnemyEl, `🎭 TUKAR KARTU DENGAN ${targetName.toUpperCase()}!`, card.color);
+                        showCalloutOnElement(selfEl, '✨ DAPAT KARTU TERBAIK!', '#fde047');
+                    });
+                    bannerEl.textContent = `🎭 KARTU IMPOSTOR menukar kartu terburukmu dengan kartu terbaik ${targetName}!`;
+                    addLog(`KARTU IMPOSTOR -> ${targetName}`);
+                } else if (card.id === 'pencuri' && chosenEnemyEl) {
+                    const targetName = chosenEnemyEl.dataset.playerName;
+                    showAttackBanner(card, `Menyambar Kartu Terbaik Milik ${targetName}!`);
+                    launchSkillProjectile(fixedPopupRect, chosenEnemyEl, card, () => {
+                        const eRect = chosenEnemyEl.getBoundingClientRect();
+                        threeVFX.triggerSkillImpact(eRect.left + eRect.width / 2, eRect.top + eRect.height / 2, card.color, false, 1250);
+                        animateMiniCardFlight(chosenEnemyEl, selfEl, 'A♠', false, -16);
+                        setTimeout(() => {
+                            animateMiniCardFlight(selfEl, chosenEnemyEl, '3♦', true, 16);
+                        }, 120);
+                        showCalloutOnElement(chosenEnemyEl, `🥷 KARTU TERBAIK ${targetName.toUpperCase()} DICURI!`, card.color);
+                    });
+                    bannerEl.textContent = `🥷 PENCURI mengambil 1 kartu terbaik ${targetName} dan menukarnya!`;
+                    addLog(`PENCURI -> ${targetName}`);
+                } else if (card.id === 'pesulap') {
+                    showAttackBanner(card, 'Mentransformasi Seluruh Kartu di Tangan!');
+                    launchSkillProjectile(fixedPopupRect, selfEl, card, () => {
+                        const sRect = selfEl.getBoundingClientRect();
+                        const sx = sRect.left + sRect.width / 2;
+                        const sy = sRect.top + sRect.height / 2;
+                        threeVFX.triggerSkillImpact(sx, sy, card.color, false, 1250);
+                        spawnBurstParticles(sx, sy, '#d946ef', 48, 1.2, true);
+                        spawnBurstParticles(sx, sy, '#fde047', 32, 1.0, true);
+                        showCalloutOnElement(selfEl, '🪄 SEMUA KARTU BERUBAH MENJADI SEKOP (♠)!', card.color);
+                    });
+                    bannerEl.textContent = `🪄 PESULAP mengubah seluruh kartumu menjadi 1 jenis pilihanmu!`;
+                    addLog('PESULAP -> Transformasi Kartu');
+                } else if (card.id === 'kejujuran') {
+                    showAttackBanner(card, 'Membuka Kartu Seluruh Pemain di Meja!');
+                    launchSkillProjectile(fixedPopupRect, tableCenterEl, card, () => {
+                        threeVFX.triggerSkillImpact(tableCx, tableCy, card.color, false, 1300);
+                        spawnShockwaveRing(tableCx, tableCy, '#fbbf24', 420, 5.5);
+                        enemies.forEach((enemyEl, idx) => {
+                            setTimeout(() => {
+                                const eRect = enemyEl.getBoundingClientRect();
+                                const ex = eRect.left + eRect.width / 2;
+                                const ey = eRect.top + eRect.height / 2;
+                                spawnShockwaveRing(ex, ey, '#fbbf24', 120, 3);
+                                spawnTemporaryVfxElement('vfx-mystic-eye', ex, ey, '⚖️', 1050);
+                            }, idx * 80);
+                        });
+                        showCalloutOnElement(tableCenterEl, '⚖️ SEMUA KARTU TERBUKA 1 PUTARAN!', card.color);
+                    });
+                    bannerEl.textContent = `⚖️ KEJUJURAN! Semua pemain saling melihat kartu selama 1 putaran.`;
+                    addLog('KEJUJURAN -> Semua Pemain');
+                } else if (card.id === 'iblis') {
+                    showAttackBanner(card, 'Mengacak Ulang Seluruh Kartu Lawan!');
+                    launchSkillProjectile(fixedPopupRect, tableCenterEl, card, () => {
+                        threeVFX.triggerSkillImpact(tableCx, tableCy, '#ef4444', true, 1500);
+                        spawnTemporaryVfxElement('vfx-iblis-vortex', tableCx, tableCy, '', 1500);
+                        spawnShockwaveRing(tableCx, tableCy, '#ef4444', 480, 6.5);
+                        setTimeout(() => spawnShockwaveRing(tableCx, tableCy, '#a855f7', 360, 5), 110);
+                        enemies.forEach((enemyEl, idx) => {
+                            setTimeout(() => {
+                                const eRect = enemyEl.getBoundingClientRect();
+                                const ex = eRect.left + eRect.width / 2;
+                                const ey = eRect.top + eRect.height / 2;
+                                spawnShockwaveRing(ex, ey, '#ef4444', 150, 4);
+                                spawnBurstParticles(ex, ey, '#ef4444', 38, 1.25, true);
+                                spawnBurstParticles(ex, ey, '#c084fc', 24, 1.05, true);
+                            }, idx * 85);
+                        });
+                        showCalloutOnElement(tableCenterEl, '😈 KARTU SEMUA LAWAN DIACAK ULANG!', card.color);
+                    });
+                    bannerEl.textContent = `😈 IBLIS mengacak ulang kartu semua pemain lain! Kartumu tetap aman.`;
+                    addLog('IBLIS -> Acak Semua Lawan');
+                } else if (card.id === 'dewa') {
+                    showAttackBanner(card, 'Menurunkan 4 Kartu Terbaik dari Langit!');
+                    launchSkillProjectile(fixedPopupRect, tableCenterEl, card, () => {
+                        threeVFX.triggerSkillImpact(tableCx, tableCy, '#fde047', true, 1600);
+                        spawnTemporaryVfxElement('vfx-dewa-sun', tableCx, tableCy, '', 1550);
+                        spawnTemporaryVfxElement('vfx-dewa-beam', tableCx, window.innerHeight / 2, '', 1550);
+                        spawnShockwaveRing(tableCx, tableCy, '#fde047', 540, 7.5);
+                        setTimeout(() => spawnShockwaveRing(tableCx, tableCy, '#ffffff', 400, 5.5), 110);
+                        spawnBurstParticles(tableCx, tableCy, '#fde047', 75, 1.35, true);
+                        spawnBurstParticles(tableCx, tableCy, '#ffffff', 50, 1.15, true);
+                        ['A♠', 'A♥', 'K♠', 'K♦'].forEach((label, idx) => {
+                            setTimeout(() => {
+                                animateMiniCardFlight(tableCenterEl, selfEl, label, false);
+                            }, idx * 110);
+                        });
+                        showCalloutOnElement(tableCenterEl, '👑 4 KARTU TERBAIK DIPILIH!', card.color);
+                    });
+                    bannerEl.textContent = `👑 DEWA! Memilih 4 kartu terbaik dari seluruh kartu di meja.`;
+                    addLog('DEWA -> 4 Kartu Terbaik');
+                }
+
+                // Pudarkan dan hapus kartu showcase setelah proyektil diluncurkan
+                showcaseCard.style.transform = 'scale(1.12)';
+                showcaseCard.style.opacity = '0';
+                setTimeout(() => {
+                    showcaseCard.remove();
+                    state.isCastingSkill = false;
+                }, 360);
+            }, 950);
+        }
+
+        function renderEquippedSkillSlot(slotIdx, card) {
+            const slotEl = document.getElementById(`skill-slot-${slotIdx}`);
+            if (!slotEl || !card) return;
+            const rStyle = RARITY_STYLE[card.rarity];
+
+            slotEl.className = 'h-20 sm:h-24 rounded-xl flex flex-col justify-between p-1.5 text-left relative overflow-hidden bg-gradient-to-b from-[#fffdf7] to-[#f7ebd2] border-2 shadow-md cursor-pointer slot-landed transition-transform';
+            slotEl.style.borderColor = rStyle.border;
+            slotEl.title = `${card.name} (${card.rarity}): ${card.desc}`;
+            slotEl.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="w-4 h-4 rounded-full bg-sky-600 text-white font-black text-[9px] flex items-center justify-center shadow">${card.mana}</span>
+                    <span class="text-[7px] font-black px-1 rounded border ${rStyle.badgeBg}">${card.rarity.slice(0, 4)}</span>
+                </div>
+                <div class="text-center my-auto">
+                    <div class="text-lg sm:text-xl leading-none">${card.icon}</div>
+                    <div class="font-royal font-extrabold text-[8px] sm:text-[9px] text-[#3d2506] truncate mt-0.5">${card.name}</div>
+                </div>
+            `;
+
+            // Klik kartu skill di dock kanan bawah untuk memilih target atau langsung menyerang
+            slotEl.onclick = () => {
+                if (card.targetType === 'SINGLE_ENEMY') {
+                    // Toggle mode pilih target pemain lawan
+                    if (state.armedSkillSlot === slotIdx) {
+                        clearTargetSelectionMode();
+                        document.getElementById('table-status-banner').textContent = '● Pemilihan target dibatalkan.';
+                        return;
+                    }
+
+                    clearTargetSelectionMode();
+                    state.armedSkillSlot = slotIdx;
+                    slotEl.classList.add('skill-slot-armed');
+
+                    document.getElementById('table-status-banner').textContent =
+                        `🎯 Pilih pemain lawan yang akan diserang dengan ${card.icon} ${card.name}!`;
+
+                    document.querySelectorAll('.arena-player-card').forEach(enemyEl => {
+                        enemyEl.classList.add('player-targetable');
+                        enemyEl.onclick = () => {
+                            executeSkillAnimation(slotIdx, card, enemyEl);
+                        };
+                    });
+                } else {
+                    executeSkillAnimation(slotIdx, card, null);
+                }
+            };
+        }
+
+        function transitionCardToSkillSlot() {
+            if (state.isClaiming || state.chosenIndex < 0) return;
+            state.isClaiming = true;
+
+            const chosenCard = state.cards[state.chosenIndex];
+            const slotElements = cardsGridEl.querySelectorAll('.card-slot');
+            const chosenSlotEl = slotElements[state.chosenIndex];
+            const sourceFrontEl = chosenSlotEl ? chosenSlotEl.querySelector('.card-front') : null;
+
+            // Tentukan target slot di dock kanan bawah (slot 0 jika kosong, jika terisi ke slot 1, dst)
+            let targetIdx = state.equippedSkills.findIndex(s => s === null);
+            if (targetIdx === -1) {
+                targetIdx = 0; // Timpa slot pertama jika kedua slot sudah penuh
+            }
+            state.equippedSkills[targetIdx] = chosenCard;
+
+            const targetSlotEl = document.getElementById(`skill-slot-${targetIdx}`);
+            const startRect = (sourceFrontEl || chosenSlotEl).getBoundingClientRect();
+            const endRect = targetSlotEl.getBoundingClientRect();
+
+            // Buat kloning visual kartu untuk terbang melintasi layar menuju dock kanan bawah
+            const flyer = document.createElement('div');
+            const rStyle = RARITY_STYLE[chosenCard.rarity];
+            flyer.className = 'flying-skill-card rounded-xl bg-gradient-to-b from-[#fffdf7] to-[#f7ebd2] border-2 flex flex-col justify-between p-2 text-left';
+            flyer.style.borderColor = rStyle.border;
+            flyer.style.left = `${startRect.left}px`;
+            flyer.style.top = `${startRect.top}px`;
+            flyer.style.width = `${startRect.width}px`;
+            flyer.style.height = `${startRect.height}px`;
+            flyer.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span class="w-5 h-5 rounded-full bg-sky-600 text-white font-black text-[10px] flex items-center justify-center">${chosenCard.mana}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[8px] font-extrabold border ${rStyle.badgeBg}">${rStyle.label}</span>
+                </div>
+                <div class="my-auto text-center">
+                    <div class="text-2xl sm:text-3xl">${chosenCard.icon}</div>
+                    <div class="font-royal font-extrabold text-[10px] sm:text-xs text-[#3d2506] mt-1 leading-tight">${chosenCard.name}</div>
+                </div>
+            `;
+            document.body.appendChild(flyer);
+
+            // Sembunyikan kartu asli & pudarkan modal gacha agar meja permainan terlihat jelas
+            if (chosenSlotEl) chosenSlotEl.style.opacity = '0';
+            threeVFX.clear();
+            phaseSelectionEl.style.transition = 'opacity 0.35s ease';
+            phaseSelectionEl.style.opacity = '0';
+            gachaBackdropEl.classList.add('opacity-0', 'pointer-events-none');
+
+            // Jalankan animasi terbang melengkung menuju slot kanan bawah
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    flyer.style.left = `${endRect.left}px`;
+                    flyer.style.top = `${endRect.top}px`;
+                    flyer.style.width = `${endRect.width}px`;
+                    flyer.style.height = `${endRect.height}px`;
+                    flyer.style.transform = 'rotate(6deg) scale(1)';
+                });
+            });
+
+            // Saat kartu mendarat di slot kanan bawah
+            setTimeout(() => {
+                flyer.remove();
+                phaseSelectionEl.classList.add('hidden');
+                phaseSelectionEl.classList.remove('flex');
+                phaseSelectionEl.style.opacity = '1';
+
+                renderEquippedSkillSlot(targetIdx, chosenCard);
+
+                const cx = endRect.left + endRect.width / 2;
+                const cy = endRect.top + endRect.height / 2;
+                spawnShockwaveRing(cx, cy, '#FDE047', 110, 3);
+                spawnBurstParticles(cx, cy, '#FDE047', 24, 0.75);
+
+                document.getElementById('table-status-banner').textContent =
+                    `✨ ${chosenCard.name} (${chosenCard.rarity}) masuk ke Slot Skill ${targetIdx + 1}!`;
+                addLog(`Masuk Slot Skill ${targetIdx + 1}: ${chosenCard.name}`);
+                state.isClaiming = false;
+            }, 780);
+        }
+
+        function enterArenaViewOnly() {
+            threeVFX.clear();
+            phasePackEl.classList.add('hidden');
+            phaseSelectionEl.classList.add('hidden');
+            phaseSelectionEl.classList.remove('flex');
+            gachaBackdropEl.classList.add('opacity-0', 'pointer-events-none');
+        }
+
+        /* =========================================================================
+           7. EVENT LISTENERS (KLIK, SWIPE/DRAG, HOVER TILT, DEV PANEL)
+        ========================================================================= */
+        // Hover 3D Tilt pada Booster Pack
+        boosterPackEl.addEventListener('pointermove', (e) => {
+            if (state.phase !== 'PACK' || state.isTearing) return;
+            const rect = boosterPackEl.getBoundingClientRect();
+            const px = (e.clientX - rect.left) / rect.width;
+            const py = (e.clientY - rect.top) / rect.height;
+            const rotY = (px - 0.5) * 22;
+            const rotX = (0.5 - py) * 22;
+
+            boosterPackEl.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.03)`;
+            boosterPackEl.style.setProperty('--mx', `${px * 100}%`);
+            boosterPackEl.style.setProperty('--my', `${py * 100}%`);
+        });
+
+        boosterPackEl.addEventListener('pointerleave', () => {
+            if (!state.isTearing) {
+                boosterPackEl.style.transform = '';
+            }
+        });
+
+        // Klik atau Geser (Swipe) untuk membuka kemasan
+        let dragStartX = null;
+        boosterPackEl.addEventListener('pointerdown', (e) => {
+            dragStartX = e.clientX;
+        });
+
+        boosterPackEl.addEventListener('pointerup', (e) => {
+            if (dragStartX !== null) {
+                dragStartX = null;
+                handleOpenPack();
+            }
+        });
+
+        boosterPackEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOpenPack();
+            }
+        });
+
+        // Tombol Aksi Modal ("LEWATI GACHA INI" / "KLAIM SKILL & LANJUT")
+        btnModalActionEl.addEventListener('click', () => {
+            if (state.phase === 'REVEALED') {
+                transitionCardToSkillSlot();
+            } else {
+                addLog('Gacha dilewati oleh pemain.');
+                enterArenaViewOnly();
+            }
+        });
+
+        // Tombol di Meja Permainan untuk menarik gacha lagi
+        document.getElementById('btn-open-gacha-again').addEventListener('click', () => {
+            resetToPackPhase();
+        });
+        document.getElementById('btn-mobile-gacha').addEventListener('click', () => {
+            resetToPackPhase();
+        });
+
+        // Kontrol Audio
+        document.getElementById('btn-toggle-audio').addEventListener('click', () => {
+            state.audioEnabled = !state.audioEnabled;
+            document.getElementById('audio-icon').textContent = state.audioEnabled ? '🔊' : '🔇';
+        });
+
+        // Kontrol Dev Tuning Drawer
+        const devPanelEl = document.getElementById('dev-panel');
+        document.getElementById('btn-toggle-dev').addEventListener('click', () => {
+            devPanelEl.classList.toggle('hidden');
+        });
+        document.getElementById('btn-close-dev').addEventListener('click', () => {
+            devPanelEl.classList.add('hidden');
+        });
+
+        document.querySelectorAll('.tier-btn, .quick-tier-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.tier = btn.dataset.tier;
+                addLog(`Tier diubah ke ${state.tier}`);
+                resetToPackPhase();
+            });
+        });
+
+        const speedSliderEl = document.getElementById('speed-slider');
+        const speedLabelEl = document.getElementById('speed-label');
+        speedSliderEl.addEventListener('input', (e) => {
+            state.animSpeed = parseFloat(e.target.value);
+            document.documentElement.style.setProperty('--anim-speed', state.animSpeed);
+            speedLabelEl.textContent = `${state.animSpeed.toFixed(2)}x`;
+        });
+
+        document.getElementById('btn-dev-reset').addEventListener('click', () => {
+            addLog('Reset manual dari Dev Tuning.');
+            resetToPackPhase();
+        });
+
+        // Inisialisasi awal
+        resetToPackPhase();
+    </script>
+<!-- Jembatan ke game: kode prototype di atas tidak diubah -->
+<style>.art-front{background:transparent!important;border-color:transparent!important;box-shadow:none!important;padding:0!important}
+.art-front>:not(.art):not(.art-rar):not(.card-holo-foil){display:none!important}
+.art-front .art{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.art-front .art-rar{position:absolute;top:2px;left:2px;z-index:11;font-size:9px;padding:1px 6px;border-radius:6px;background:rgba(15,10,40,.85);color:#fde68a}
+.art-front .card-holo-foil{z-index:5}
+html,body{background:transparent!important}body::before,body::after{display:none!important}
+.card-front span.bg-sky-600,.flying-skill-card span.bg-sky-600{visibility:hidden}.pico{width:1.5em;height:1.5em;color:#7a4a0d;display:inline-block}</style>
+<script>
+window.startGacha = function (o) {
+  const arena = document.body.firstElementChild, header = document.getElementById('btn-toggle-audio');
+  // sembunyikan meja & kontrol dev milik prototype
+  arena.style.display = 'none';
+  let h = header; while (h.parentElement !== document.body) h = h.parentElement; h.style.display = 'none';
+  document.getElementById('dev-panel').style.display = 'none';
+  // slot target = posisi slot skill asli di game
+  ['skill-slot-0', 'skill-slot-1', 'table-status-banner'].forEach(id => { const e = document.getElementById(id); if (e) e.id = 'old-' + id; });
+  const proxy = (id, r) => { const d = document.createElement('div'); d.id = id; if (r) d.style.cssText = `position:fixed;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`; document.body.appendChild(d); };
+  proxy('skill-slot-0', o.slot); proxy('skill-slot-1', o.slot); proxy('table-status-banner');
+  document.body.insertAdjacentHTML('beforeend', `<svg style="display:none">${o.symbols}</svg>`);
+  state.audioEnabled = o.audio;
+  state.tier = o.isAce ? 'LEGENDARY' : 'COMMON';
+  state.equippedSkills = [o.owned ? 1 : null, null];
+  Object.assign(TIER_CONFIG[state.tier], { stockText: `KARTU ${o.rank} DITARIK DARI STOK!`, modalTitle: o.isAce ? 'GACHA SKILL RARE — MYTHIC' : 'GACHA SKILL COMMON' });
+  generateThreeCards = () => o.skills.map(s => ({ ...s, mana: '', icon: `<svg class="pico"><use href="#${s.iconId}"/></svg>`, rarity: s.rarity === 'mythic' ? 'LEGENDARY' : s.rarity.toUpperCase() }));
+  const render = renderClosedCards;
+  renderClosedCards = () => { render(); state.cards.forEach((c, i) => {
+    const front = cardsGridEl.children[i].querySelector('.card-front');
+    front.classList.add('art-front');
+    front.insertAdjacentHTML('beforeend', `<img class="art" src="${c.art}" alt="${c.name}" draggable="false"><b class="art-rar">${c.label || c.rarity}</b>`);
+  }); };
+  // kartu yang terbang ke slot memakai gambar yang sama
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+    if (n.classList && n.classList.contains('flying-skill-card')) { n.classList.add('art-front'); n.innerHTML = `<img class="art" src="${state.cards[state.chosenIndex].art}" alt="">`; }
+  }))).observe(document.body, { childList: true });
+  const select = handleSelectCard;
+  handleSelectCard = (i, el) => { const ok = state.phase === 'SELECTING' && !state.isFlipping; select(i, el);
+    if (ok) setTimeout(() => { const c = state.cards[i]; document.getElementById('modal-subtitle').textContent = `${c.name}: ${c.desc}`; }, 1000); };
+  enterArenaViewOnly = () => o.done(null);
+  renderEquippedSkillSlot = () => { document.body.style.pointerEvents = 'none'; o.done(state.cards[state.chosenIndex].id); };
+  // Tanpa tombol klaim: setelah kartu terbuka, langsung meluncur ke slot
+  const pick = handleSelectCard;
+  handleSelectCard = (i, el) => {
+    if (state.phase !== 'SELECTING' || state.isFlipping) return;
+    pick(i, el);
+    btnModalActionEl.style.visibility = 'hidden';
+    const wait = setInterval(() => { if (state.phase === 'REVEALED') { clearInterval(wait); setTimeout(glideToSlot, 1500); } }, 60);
+  };
+  const glideToSlot = async () => {
+    const card = state.cards[state.chosenIndex], slotEl = cardsGridEl.querySelectorAll('.card-slot')[state.chosenIndex];
+    const from = slotEl.querySelector('.card-front').getBoundingClientRect(), to = o.slot || from;
+    const img = new Image(); img.src = card.art; await img.decode().catch(() => {});
+    const ratio = img.naturalWidth / img.naturalHeight || 0.62;
+    const artW = r => Math.min(r.width, r.height * ratio);
+    img.style.cssText = `position:fixed;left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px;object-fit:contain;z-index:999;pointer-events:none;will-change:transform,opacity;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));`;
+    document.body.appendChild(img);
+    slotEl.style.opacity = '0';
+    threeVFX.clear();
+    phaseSelectionEl.style.transition = 'opacity .6s ease'; phaseSelectionEl.style.opacity = '0';
+    gachaBackdropEl.style.transition = 'opacity .6s ease'; gachaBackdropEl.style.opacity = '0';
+    const x = to.left + to.width / 2 - (from.left + from.width / 2), y = to.top + to.height / 2 - (from.top + from.height / 2);
+    const end = artW(to) / artW(from);
+    const frames = Array.from({ length: 41 }, (_, n) => {
+      const t = n / 40, e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const bx = 2 * (1 - e) * e * (x * 0.45) + e * e * x, by = 2 * (1 - e) * e * (y * 0.5 - 80) + e * e * y;
+      return { transform: `translate3d(${bx}px,${by}px,0) rotate(${Math.sin(Math.PI * e) * 6}deg) scale(${1 + (end - 1) * e})`, offset: t };
+    });
+    await img.animate(frames, { duration: 950, easing: 'linear', fill: 'forwards' }).finished.catch(() => {});
+    document.body.style.pointerEvents = 'none';
+    o.done(card.id);   // slot asli digambar tepat di bawah kartu
+    const cx = to.left + to.width / 2, cy = to.top + to.height / 2;
+    spawnShockwaveRing(cx, cy, '#FDE047', 110, 3); spawnBurstParticles(cx, cy, '#FDE047', 24, 0.75);
+    await img.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: 120, fill: 'forwards' }).finished.catch(() => {});
+    img.remove();
+  };
+  resetToPackPhase();
+};
+</script>
+<!-- Efek cast skill Common & Rare untuk game: memakai fungsi efek prototype di atas, sasarannya posisi pemain asli -->
+<script>
+window.initCast = function () {
+  [document.body.firstElementChild, document.getElementById('btn-toggle-audio'), document.getElementById('dev-panel'), gachaBackdropEl, phaseSelectionEl, boosterPackEl].forEach(el => {
+    if (!el) return;
+    while (el.parentElement !== document.body) el = el.parentElement;
+    el.style.display = 'none';
+  });
+};
+window.castSkill = function (o) {
+  const card = SKILL_POOL.find(c => c.id === o.id);
+  if (!card) return;
+  state.audioEnabled = o.sound;
+  const mid = { x: innerWidth / 2, y: innerHeight * 0.45 };
+  const box = (p, s = 90) => ({ left: p.x - s / 2, top: p.y - s / 2, width: s, height: s });
+  const proxy = p => {   // elemen tak terlihat di posisi pemain / meja
+    const d = document.createElement('div'), r = box(p);
+    d.style.cssText = `position:fixed;pointer-events:none;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 4000); return d;
+  };
+  const me = o.actor || mid, table = o.table || mid, aim = o.target || table, name = o.targetName || 'Lawan', NAME = name.toUpperCase();
+  const fire = (p, fn) => { const el = proxy(p); launchSkillProjectile(o.from || box(mid), el, card, () => fn(el, p.x, p.y)); };
+  const hit = (x, y, ms) => threeVFX.triggerSkillImpact(x, y, card.color, false, ms);
+  playSkillAttackSound(card.rarity);
+  if (o.id === 'berlindung') {
+    showAttackBanner(card, 'Mengaktifkan Perisai Berlian Pelindung!');
+    fire(me, (el, x, y) => { hit(x, y, 1150); spawnTemporaryVfxElement('vfx-shield-dome', x, y, '', 1150); showCalloutOnElement(el, '🛡️ PERISAI AKTIF (2 PUTARAN)', card.color); });
+  } else if (o.id === 'penerawang') {
+    showAttackBanner(card, `Memindai Seluruh Kartu ${name}!`);
+    fire(aim, (el, x, y) => { hit(x, y, 1200); spawnTemporaryVfxElement('vfx-mystic-eye', x, y - 12, '👁️', 1250); showCalloutOnElement(el, `👁️ KARTU ${NAME} TERLIHAT!`, card.color); });
+  } else if (o.id === 'skip') {
+    showAttackBanner(card, `Menyegel Giliran ${name}!`);
+    fire(aim, (el, x, y) => { hit(x, y, 1100); spawnTemporaryVfxElement('vfx-skip-seal', x, y, '🚫', 1100); showCalloutOnElement(el, `⏭️ GILIRAN ${NAME} DILEWATI!`, card.color); });
+  } else if (o.id === 'reverse') {
+    showAttackBanner(card, 'Membalikkan Arah Putaran Meja!');
+    fire(table, (el, x, y) => { hit(x, y, 1300); spawnTemporaryVfxElement('vfx-reverse-vortex', x, y, '🔄', 1350); spawnShockwaveRing(x, y, '#34d399', 520, 6); showCalloutOnElement(el, '🔄 ARAH GILIRAN DIBALIK!', card.color); });
+  } else if (o.id === 'kejujuran') {
+    showAttackBanner(card, 'Membuka Kartu Seluruh Pemain di Meja!');
+    fire(table, (el, x, y) => {
+      hit(x, y, 1300); spawnShockwaveRing(x, y, '#fbbf24', 420, 5.5);
+      o.enemies.forEach((p, i) => setTimeout(() => { spawnShockwaveRing(p.x, p.y, '#fbbf24', 120, 3); spawnTemporaryVfxElement('vfx-mystic-eye', p.x, p.y, '⚖️', 1050); }, i * 80));
+      showCalloutOnElement(el, '⚖️ SEMUA KARTU TERBUKA 1 PUTARAN!', card.color);
+    });
+  }
+};
+</script>
+</body>
+</html>
