@@ -84,6 +84,9 @@ save('arm',mix((0,whoosh(400,2600,.3,.8),.5),(.02,snap(.06),.5),*arp(('G5','B5',
 save('cancel',mix(*arp(('B5','G5'),.08,pluck,.2,0,.8)),-14)
 save('tick',mix((0,tone(1568,.05,7),.8),(0,snap(.015),.4)),-12)
 save('tick_last',mix((0,tone(2093,.07,6),.9),(0,thump(180,.1),.5)),-8)
+# Alarm timer: dua nada bergantian, lebih tajam & mendesak dari tick (dipakai saat sisa waktu <= 5 detik)
+_b=lambda f:tone(f,.11,4,.003,((1,1),(3,.3),(5,.15)))
+save('alarm',mix((0,_b(1320),.9),(.13,_b(990),.9),(.27,_b(1320),.9),(.40,_b(990),.9)),-5)
 # ---------- gacha: antisipasi -> sobek -> pilih -> reveal bertingkat ----------
 save('gacha_royal',mix(*arp(('G5','B5','D6','G6'),.075,bell,.9),(.28,shimmer(.7,12),.35),(0,whoosh(500,5000,.4,.75),.4)),-6,.25)
 save('gacha_ace',mix((0,whoosh(150,7000,.95,.92),.7),(0,sweep(98,392,.9,'sin')*np.linspace(0,1,int(.9*SR))**2,.5),(.9,thump(90,.6),1),(.9,brass(('G3','D4','G4','B4'),1.1),.7),*arp(('D6','G6','B6','D7'),.07,bell,1.1,.9,.55),(.95,shimmer(1.2,30),.4)),-2,.3,1.6)

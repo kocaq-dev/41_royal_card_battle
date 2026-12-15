@@ -41,3 +41,23 @@ The other supplied voice clips are retained in `assets/voice/` but intentionally
 - Voice recordings: `assets/voice/`
 - Generated Mythic activation sound: `assets/sfx/fx/cast_mythic.mp3`
 - Generator recipe: `tools/make_sfx.py`
+
+## Emote / quick chat (suara dipicu pemain)
+
+Setiap emote punya kalimat bubble yang sama dengan isi suaranya. Klip yang dipakai emote sengaja **tidak** dipakai skill, supaya pemain bisa membedakan suara emote dari suara skill.
+
+| Emote | Kalimat bubble | Voice |
+|---|---|---|
+| Ngakak | Hahaha! | `hahahaha.MP3` |
+| Ngejek | Dih, segitu doang? | `dih segitu doang.MP3` |
+| Licik | Hahaha, sukurin! | `hahaha sukurin.MP3` |
+| Marah | Saatnya balas dendam! | `saatnya balas dendam.MP3` |
+| Nangis | Balikin ga sih? | `balikin ga sih.MP3` |
+| Senang | Ara ara~ | `ara ara.MP3` |
+| Cepetan / GG | Cepetan dong! / GG! | tanpa suara |
+
+Anti-spam: suara emote maksimal 1x per 10 detik per pengirim, jeda 3 detik antar suara emote dari siapa pun, dan tidak memotong voice yang sedang berjalan (mis. voice skill). Di antaranya emote tetap tampil sebagai bubble tanpa suara. Pemain bisa mematikan suara emote (Pengaturan > Suara Emote, atau menu emote), menyembunyikan emote lawan, atau membisukan satu pemain lewat tombol 🔇 di bubble-nya.
+
+## Alarm timer
+
+Saat sisa waktu giliran <= 5 detik, **hanya untuk pemain yang sedang giliran**: SFX `alarm` (`assets/sfx/fx/alarm.mp3`, resep di `tools/make_sfx.py`) tiap detik, getar HP (jika didukung), ikon jam bergetar di pil timer, dan tepi layar berkedip merah. Mengikuti toggle Efek Suara dan `prefers-reduced-motion`.

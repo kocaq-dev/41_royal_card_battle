@@ -1,6 +1,25 @@
+// =========================================================
+// app-module.js — Waiting Room Update
+// v2.0 - 3 skill baru: Pemulung (common), Tukar Kursi (rare), Cermin (epic, tombol AKTIF + outline merah). Peluang As dibagi ulang; bot ikut memakai
+// v1.9 - Frame efek gacha disembunyikan sampai siap (mencegah kilatan layar hijau polos sesaat)
+// v1.8 - Audit jumlah kartu (window.__handLog + peringatan di Console) untuk melacak bug "kartu jadi 3" setelah skill
+// v1.7 - Perisai aktif 3 giliran (sebelumnya 2); lama perisai diatur lewat SHIELD_DURATION
+// v1.6 - Voice "giliran kamu(normal).MP3" diputar tiap giliran pemain dimulai (sekali per giliran; menunggu voice lain selesai dulu)
+// v1.5 - Tombol Waiting Room di scoreboard disamakan gayanya dengan Kembali ke Lobby; tombol hapus bot tetap ada saat kembali ke waiting room (setelah ronde selesai)
+// v1.4 - Perisai transparan menutup profil pemain (utuh -> retak di sisa 1 giliran -> pecah saat habis/kena skill)
+// v1.3 - Banner giliran/notif di bawah meja disembunyikan (SHOW_TURN_BANNER = false; kode tetap ada, ubah ke true untuk mengembalikan). Notif error tetap tampil sebagai toast biasa
+// v1.2 - Hapus label "Kursi N" di daftar waiting room (tampilan lebih bersih)
+// v1.1 (Waiting Room)
+//  + Tombol "Waiting Room" di scoreboard: pemain kembali ke waiting room sendiri tanpa menyeret pemain lain (waitingIds)
+//  + Host bisa kick pemain manusia (waiting room / setelah game selesai); yang di-kick tidak bisa join lagi (kickedIds)
+//  + Join saat game berjalan: masuk waiting room sebagai tamu dengan label "INGAME" (lobbyGuests), ikut ronde berikutnya
+//  + Kursi penuh: tamu antre; saat Mulai/Rematch tamu naik jadi pemain sesuai kursi kosong
+//  + Host bisa tambah/hapus bot saat ronde selesai (bot masuk antrean)
+//  + Tamu keluar / host keluar ditangani (host pindah ke pemain lain, room tidak terhapus kalau masih ada tamu)
+// =========================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =========================================================
         // 1. FIREBASE SETUP
@@ -52,12 +71,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const SETTINGS_KEY = 'card41_settings_v1';
         let soundEnabled = true, sfxVol = 1;
         let voiceEnabled = true, voiceVol = 1;
+        let emoteVoiceEnabled = true;   // Suara Emote (terpisah dari Suara Karakter milik skill)
         let musicEnabled = true, musicVol = 0.6;
         try {
             const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
             if (saved) {
                 if (typeof saved.sfxOn === 'boolean') soundEnabled = saved.sfxOn;
                 if (typeof saved.voiceOn === 'boolean') voiceEnabled = saved.voiceOn;
+                if (typeof saved.emoteVoiceOn === 'boolean') emoteVoiceEnabled = saved.emoteVoiceOn;
                 if (typeof saved.musicOn === 'boolean') musicEnabled = saved.musicOn;
                 if (Number.isFinite(saved.musicVol)) musicVol = Math.min(1, Math.max(0, saved.musicVol));
                 if (Number.isFinite(saved.sfxVol)) sfxVol = Math.min(1, Math.max(0, saved.sfxVol));
@@ -65,7 +86,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
         } catch (e) {}
         function saveSettings() {
-            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol, musicOn: musicEnabled, musicVol })); } catch (e) {}
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol, emoteVoiceOn: emoteVoiceEnabled, musicOn: musicEnabled, musicVol })); } catch (e) {}
         }
         // ---- Musik latar (loop tanpa jeda lewat Web Audio) ----
         const MUSIC_URL = 'assets/sfx/bgm-festival.mp3';
@@ -147,41 +168,201 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             playCharacterVoice('satu dek satu tujuan.MP3');
         }
 
+        // Voice "giliran kamu": diputar sekali tiap giliran pemain ini dimulai (fase ambil kartu).
+        // File: assets/voice/giliran kamu(normal).MP3
+        let lastMyTurnVoiceKey = null;
+        function playMyTurnVoice() {
+            if (!gameState || gameState.status !== 'playing' || gameState.turnPhase !== 'draw') return;
+            const active = gameState.players[gameState.turnIndex];
+            if (!active || active.id !== currentUser.uid) return;
+            const key = `${roomCode || 'solo'}|${gameState.turnCount || 1}`;
+            if (key === lastMyTurnVoiceKey) return;
+            lastMyTurnVoiceKey = key;
+            const play = () => {
+                const now = gameState && gameState.players[gameState.turnIndex];
+                if (gameState && gameState.status === 'playing' && gameState.turnPhase === 'draw' && now && now.id === currentUser.uid) {
+                    playCharacterVoice('giliran kamu(normal).MP3');
+                }
+            };
+            // Kalau ada voice lain yang sedang jalan (mis. "satu dek satu tujuan" di awal game), tunggu selesai dulu
+            if (activeCharacterVoice && !activeCharacterVoice.ended && !activeCharacterVoice.paused) {
+                activeCharacterVoice.addEventListener('ended', play, { once: true });
+            } else {
+                play();
+            }
+        }
+
         // =========================================================
         // EMOTE: ekspresi + animasi sementara di avatar, terlihat semua pemain
         // Tambah emote baru cukup di daftar ini (eyes = nomor ekspresi, anim = nomor animasi)
         // =========================================================
         const EMOTES = {
-            ngakak: { icon: '😆', name: 'Ngakak', eyes: 2, anim: 2, voice: 'hahaha.MP3' },
-            ngejek: { icon: '😒', name: 'Ngejek', eyes: 11, anim: 3, voice: 'dih segitu doang.MP3' },
-            licik: { icon: '😏', name: 'Licik', eyes: 12, anim: 6, voice: 'hahaha sukurin.MP3' },
-            marah: { icon: '😡', name: 'Marah', eyes: 9, anim: 7, voice: 'gw tandain lu yeh.MP3' },
-            nangis: { icon: '😭', name: 'Nangis', eyes: 14, anim: 4, voice: 'balikin ga sih.MP3' },
-            senang: { icon: '🤩', name: 'Senang', eyes: 20, anim: 5, voice: 'kemenangan didepan mata.MP3' }
+            // text = kalimat quick chat di bubble (sama dengan isi suaranya). voice dipilih dari klip yang TIDAK dipakai skill.
+            ngakak: { icon: '😆', name: 'Ngakak', text: 'Hahaha!', eyes: 2, anim: 2, voice: 'hahahaha.MP3' },
+            ngejek: { icon: '😒', name: 'Ngejek', text: 'Dih, segitu doang?', eyes: 11, anim: 3, voice: 'dih segitu doang.MP3' },
+            licik: { icon: '😏', name: 'Licik', text: 'Hahaha, sukurin!', eyes: 12, anim: 6, voice: 'hahaha sukurin.MP3' },
+            marah: { icon: '😡', name: 'Marah', text: 'Saatnya balas dendam!', eyes: 9, anim: 7, voice: 'saatnya balas dendam.MP3' },
+            nangis: { icon: '😭', name: 'Nangis', text: 'Balikin ga sih?', eyes: 14, anim: 4, voice: 'balikin ga sih.MP3' },
+            senang: { icon: '🤩', name: 'Senang', text: 'Ara ara~', eyes: 20, anim: 5, voice: 'ara ara.MP3' },
+            // Quick chat tanpa suara & tanpa ubah wajah
+            cepat: { icon: '⏰', name: 'Cepetan', text: 'Cepetan dong!' },
+            gg: { icon: '👏', name: 'GG', text: 'GG!' }
         };
-        const EMOTE_MS = 3000, EMOTE_COOLDOWN = 5000;
+        const EMOTE_MS = 3000, EMOTE_COOLDOWN = 5000;   // lama ekspresi di avatar & jeda kirim emote
+        const EMOTE_VOICE_COOLDOWN = 10000;             // jeda SUARA emote per pengirim (anti-spam)
+        const EMOTE_VOICE_GAP_ALL = 3000;               // jeda antar suara emote dari siapa pun
+        const EMOTE_SHOW_GAP = 2500;                    // penerima mengabaikan emote pengirim yang sama kalau lebih rapat dari ini
         const activeEmotes = {}, emoteTimers = {};
+        const mutedEmoteUids = new Set();               // pemain yang dibisukan (selama room ini)
+        const lastEmoteShownAt = {}, lastEmoteVoiceAt = {};
+        let lastEmoteVoiceAnyAt = 0, lastEmoteVoiceSent = 0;
         let seenEmotes = null, lastRoomSig = '', lastEmoteSent = 0, emoteMuted = false;
         try { emoteMuted = localStorage.getItem('patji_emote_muted') === '1'; } catch (e) {}
 
         function emoteAvatar(uid, avatar) {
             const e = EMOTES[activeEmotes[uid]];
-            return e ? { ...window.PatjiAvatar.normalize(avatar), eyes: e.eyes, anim: e.anim } : avatar;
+            return (e && e.eyes != null) ? { ...window.PatjiAvatar.normalize(avatar), eyes: e.eyes, anim: e.anim } : avatar;
         }
+        // ---- Perisai transparan di atas profil ----
+        // Lama perisai aktif (jumlah giliran pemiliknya). Ubah angka ini kalau mau lebih lama / lebih singkat.
+        const SHIELD_DURATION = 3;
+        // Kejujuran: kartu semua pemain terbuka sampai giliran pemain BERIKUTNYA selesai (sisa giliran pemakai + 1 giliran).
+        // turnCount naik 1 setiap pergantian giliran, jadi 2 = giliran pemakai (sisa) + giliran pemain setelahnya.
+        const HONESTY_TURNS = 2;
+        // Sisa >1 giliran = perisai utuh, 1 giliran = retak, hilang (habis / kena skill) = pecah
+        const shieldSeen = {};      // playerId -> shieldTurns pada render sebelumnya
+        const shieldBreakAt = {};   // playerId -> waktu perisai pecah
+        let shieldSeenTurn = 0;
+        const SHIELD_SHARDS = [[-34,-30,-80],[32,-34,70],[-40,12,110],[38,18,-100],[-8,40,60],[6,-42,-60]];
+        function shieldVeilHTML(p) {
+            if (!gameState || !p) return '';
+            const tc = gameState.turnCount || 1;
+            if (tc < shieldSeenTurn) { Object.keys(shieldSeen).forEach(k => delete shieldSeen[k]); Object.keys(shieldBreakAt).forEach(k => delete shieldBreakAt[k]); }  // game baru / rematch
+            shieldSeenTurn = tc;
+            const t = p.shieldTurns || 0;
+            const prev = shieldSeen[p.id] || 0;
+            if (prev > 0 && t === 0 && gameState.status === 'playing') shieldBreakAt[p.id] = Date.now();
+            shieldSeen[p.id] = t;
+            if (t > 0) return `<span class="shield-veil${t === 1 ? ' cracked' : ''}"></span>`;
+            const at = shieldBreakAt[p.id];
+            const el = at ? Date.now() - at : 9999;
+            if (el < 800) {
+                const shards = SHIELD_SHARDS.map(([dx, dy, r]) => `<i style="--dx:${dx}px;--dy:${dy}px;--r:${r}deg"></i>`).join('');
+                return `<span class="shield-break" style="--el:-${el}ms"><span class="shield-veil"></span>${shards}</span>`;
+            }
+            return '';
+        }
+
         function paintEmote(uid) {
             const p = gameState && (gameState.players || []).find(x => x.id === uid);
             if (!p) return;
             const av = p.avatar || (uid === currentUser.uid ? myAvatar : null);
             document.querySelectorAll(`[data-emote-uid="${CSS.escape(uid)}"]`).forEach(el => {
+                const veil = el.querySelector(':scope > .shield-veil, :scope > .shield-break');   // perisai jangan hilang saat emote
                 el.innerHTML = window.PatjiAvatar.render(emoteAvatar(uid, av), el.dataset.emoteSize);
+                if (veil) el.appendChild(veil);
             });
         }
-        function showEmote(uid, id) {
-            if (!EMOTES[id]) return;
+        // ---- Bubble emote: menempel di dekat avatar pengirim, jadi jelas siapa yang bicara ----
+        const emoteBubbles = {};   // uid -> { el, timer, timer2 }
+        let emoteBubbleRaf = 0;
+        function emoteLayer() {
+            let l = document.getElementById('emote-layer');
+            if (!l) { l = document.createElement('div'); l.id = 'emote-layer'; document.body.appendChild(l); }
+            return l;
+        }
+        function emoteSenderName(uid) {
+            if (currentUser && uid === currentUser.uid) return 'Kamu';
+            const p = gameState && (gameState.players || []).find(x => x.id === uid);
+            return (p && p.name) || 'Pemain';
+        }
+        function placeEmoteBubble(uid) {
+            const b = emoteBubbles[uid]; if (!b) return;
+            const anchor = document.querySelector(`[data-emote-uid="${CSS.escape(uid)}"]`);
+            const r = anchor && anchor.getBoundingClientRect();
+            if (!r || !r.width) { b.el.style.visibility = 'hidden'; return; }
+            const el = b.el, vw = window.innerWidth, vh = window.innerHeight;
+            el.style.visibility = 'visible';
+            const bw = el.offsetWidth, bh = el.offsetHeight;
+            const cx = r.left + r.width / 2;
+            const left = Math.min(Math.max(cx - bw / 2, 6), Math.max(6, vw - bw - 6));
+            const above = r.top - bh - 34 > 4;   // 34px = ruang untuk pil timer yang ada di atas avatar
+            const top = above ? r.top - bh - 34 : Math.min(r.bottom + 8, vh - bh - 4);
+            el.style.left = left + 'px'; el.style.top = top + 'px';
+            el.style.setProperty('--tail-x', Math.min(Math.max(cx - left, 14), Math.max(14, bw - 14)) + 'px');
+            el.classList.toggle('is-below', !above);
+        }
+        function tickEmoteBubbles() {   // ikuti posisi avatar (arena sering digambar ulang)
+            emoteBubbleRaf = 0;
+            const ids = Object.keys(emoteBubbles);
+            ids.forEach(placeEmoteBubble);
+            if (ids.length) emoteBubbleRaf = requestAnimationFrame(tickEmoteBubbles);
+        }
+        function removeEmoteBubble(uid) {
+            const b = emoteBubbles[uid]; if (!b) return;
+            clearTimeout(b.timer); clearTimeout(b.timer2);
+            b.el.remove(); delete emoteBubbles[uid];
+        }
+        function showEmoteBubble(uid, id, voiced) {
+            const e = EMOTES[id]; if (!e) return null;
+            removeEmoteBubble(uid);
+            const mine = !!(currentUser && uid === currentUser.uid);
+            const el = document.createElement('div');
+            el.className = 'emote-bubble';
+            el.setAttribute('role', 'status');
+            el.innerHTML = `<span class="eb-icon">${e.icon}</span><span class="eb-body"><b class="eb-name">${escapeHTML(emoteSenderName(uid))}</b><span class="eb-text">${escapeHTML(e.text)}</span></span>${voiced ? '<span class="eb-spk" aria-hidden="true">🔊</span>' : ''}`;
+            if (!mine) {   // bisukan pemain yang menyepam langsung dari bubble-nya
+                const mute = document.createElement('button');
+                mute.type = 'button'; mute.className = 'eb-mute'; mute.textContent = '🔇';
+                mute.title = 'Bisukan emote pemain ini'; mute.setAttribute('aria-label', 'Bisukan emote pemain ini');
+                mute.onclick = () => {
+                    const nm = emoteSenderName(uid);
+                    mutedEmoteUids.add(uid); removeEmoteBubble(uid);
+                    clearTimeout(emoteTimers[uid]); delete activeEmotes[uid]; paintEmote(uid);
+                    refreshEmoteMenu(); showToast(`Emote ${nm} dibisukan.`, 'info');
+                };
+                el.append(mute);
+            }
+            emoteLayer().append(el);
+            const b = emoteBubbles[uid] = { el };
+            b.timer = setTimeout(() => el.classList.add('is-leaving'), EMOTE_MS + 200);
+            b.timer2 = setTimeout(() => removeEmoteBubble(uid), EMOTE_MS + 550);
+            placeEmoteBubble(uid);
+            if (!emoteBubbleRaf) emoteBubbleRaf = requestAnimationFrame(tickEmoteBubbles);
+            return el;
+        }
+
+        // Suara emote hanya diputar kalau: Suara Emote & Suara Karakter aktif, tidak sedang ada voice lain
+        // (supaya voice skill tidak terpotong), dan pengirimnya tidak menyepam.
+        function canPlayEmoteVoice(uid, quiet) {
+            if (quiet || !emoteVoiceEnabled || !voiceEnabled || voiceVol <= 0 || document.hidden) return false;
+            if (activeCharacterVoice && !activeCharacterVoice.ended && !activeCharacterVoice.paused) return false;
+            const now = Date.now();
+            if (now - lastEmoteVoiceAnyAt < EMOTE_VOICE_GAP_ALL) return false;
+            if (now - (lastEmoteVoiceAt[uid] || 0) < EMOTE_VOICE_COOLDOWN) return false;
+            return true;
+        }
+        function showEmote(uid, id, quiet) {
+            const e = EMOTES[id];
+            if (!e || mutedEmoteUids.has(uid)) return;
             clearTimeout(emoteTimers[uid]);
             activeEmotes[uid] = id;
             paintEmote(uid);
-            playCharacterVoice(EMOTES[id].voice);
+            let voiced = false;
+            if (e.voice && canPlayEmoteVoice(uid, quiet)) {
+                const before = activeCharacterVoice;
+                playCharacterVoice(e.voice);
+                voiced = !!activeCharacterVoice && activeCharacterVoice !== before;
+                if (voiced) lastEmoteVoiceAt[uid] = lastEmoteVoiceAnyAt = Date.now();
+            }
+            const bubble = showEmoteBubble(uid, id, voiced);
+            if (voiced && bubble && activeCharacterVoice) {   // ikon speaker berdenyut selama suaranya jalan
+                const a = activeCharacterVoice;
+                bubble.classList.add('is-speaking');
+                const stop = () => bubble.classList.remove('is-speaking');
+                a.addEventListener('ended', stop, { once: true });
+                a.addEventListener('pause', stop, { once: true });
+            }
             emoteTimers[uid] = setTimeout(() => { delete activeEmotes[uid]; paintEmote(uid); }, EMOTE_MS);
         }
         // Emote lama saat baru bergabung hanya dicatat, tidak diputar ulang
@@ -193,36 +374,70 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if (!e || seenEmotes[uid] === e.at) return;
                 seenEmotes[uid] = e.at;
                 changed = true;
-                if (!first && uid !== currentUser.uid && !emoteMuted) showEmote(uid, e.id);
+                if (first || uid === currentUser.uid || emoteMuted) return;
+                const now = Date.now();
+                if (now - (lastEmoteShownAt[uid] || 0) < EMOTE_SHOW_GAP) return;   // pengirim menyepam: abaikan
+                lastEmoteShownAt[uid] = now;
+                showEmote(uid, e.id, !!e.quiet);
             });
             return changed;
         }
         async function sendEmote(id) {
-            if (!gameState || !currentUser) return;
-            if (Date.now() - lastEmoteSent < EMOTE_COOLDOWN) { showToast('Tunggu sebentar sebelum emote lagi.', 'info'); return; }
-            lastEmoteSent = Date.now();
-            showEmote(currentUser.uid, id);
+            if (!gameState || !currentUser || !EMOTES[id]) return;
+            const now = Date.now();
+            if (now - lastEmoteSent < EMOTE_COOLDOWN) { showToast('Tunggu sebentar sebelum emote lagi.', 'info'); return; }
+            lastEmoteSent = now;
+            // Suara hanya boleh sekali per 10 detik; di antaranya emote tetap tampil sebagai bubble tanpa suara
+            const quiet = !EMOTES[id].voice || now - lastEmoteVoiceSent < EMOTE_VOICE_COOLDOWN;
+            if (!quiet) lastEmoteVoiceSent = now;
+            showEmote(currentUser.uid, id, quiet);
             if (gameMode === 'mabar') {
-                try { await updateDoc(getRoomDocRef(roomCode), { [`emotes.${currentUser.uid}`]: { id, at: lastEmoteSent } }); }
+                try { await updateDoc(getRoomDocRef(roomCode), { [`emotes.${currentUser.uid}`]: { id, at: lastEmoteSent, quiet } }); }
                 catch (err) { console.warn('Emote gagal dikirim:', err); }
             }
+        }
+
+        // ---- Menu emote / quick chat ----
+        let emoteMenuEl = null, emoteBtnHide = null, emoteBtnVoice = null, emoteBtnUnmute = null;
+        function refreshEmoteMenu() {
+            if (!emoteMenuEl) return;
+            emoteBtnHide.innerHTML = emoteMuted ? '<span class="em-ico">🔕</span><span class="em-txt">Emote lawan: mati</span>' : '<span class="em-ico">🔔</span><span class="em-txt">Emote lawan: nyala</span>';
+            emoteBtnHide.title = emoteMuted ? 'Tampilkan lagi emote pemain lain' : 'Sembunyikan semua emote pemain lain';
+            emoteBtnVoice.innerHTML = emoteVoiceEnabled ? '<span class="em-ico">🔊</span><span class="em-txt">Suara emote: nyala</span>' : '<span class="em-ico">🔇</span><span class="em-txt">Suara emote: mati</span>';
+            emoteBtnVoice.title = emoteVoiceEnabled ? 'Matikan suara emote (animasi tetap tampil)' : 'Nyalakan suara emote';
+            emoteBtnUnmute.hidden = mutedEmoteUids.size === 0;
+            emoteBtnUnmute.innerHTML = `<span class="em-ico">🙉</span><span class="em-txt">Aktifkan lagi ${mutedEmoteUids.size} pemain</span>`;
         }
         function initEmoteUI() {
             const view = document.getElementById('view-game');
             if (!view) return;
             const box = document.createElement('div'); box.id = 'emote-box';
             const menu = document.createElement('div'); menu.id = 'emote-menu'; menu.hidden = true;
-            const make = (text, label, fn) => {
-                const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+            emoteMenuEl = menu;
+            const make = (cls, html, label, fn) => {
+                const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html;
                 b.title = label; b.setAttribute('aria-label', label); b.onclick = () => fn(b); return b;
             };
-            Object.entries(EMOTES).forEach(([id, e]) => menu.append(make(e.icon, e.name, () => { menu.hidden = true; sendEmote(id); })));
-            menu.append(make(emoteMuted ? '🔇' : '🔔', 'Bisukan emote pemain lain', b => {
-                emoteMuted = !emoteMuted; b.textContent = emoteMuted ? '🔇' : '🔔';
+            Object.entries(EMOTES).forEach(([id, e]) => menu.append(make('em-item', `<span class="em-ico">${e.icon}</span><span class="em-txt">${escapeHTML(e.text)}</span>`, e.name, () => { menu.hidden = true; sendEmote(id); })));
+            emoteBtnHide = make('em-toggle', '', '', () => {
+                emoteMuted = !emoteMuted;
                 try { localStorage.setItem('patji_emote_muted', emoteMuted ? '1' : '0'); } catch (e) {}
-            }));
-            box.append(menu, make('😀', 'Emote', () => { menu.hidden = !menu.hidden; }));
+                refreshEmoteMenu();
+            });
+            emoteBtnVoice = make('em-toggle', '', '', () => { emoteVoiceEnabled = !emoteVoiceEnabled; saveSettings(); refreshEmoteMenu(); });
+            emoteBtnUnmute = make('em-toggle em-wide', '', 'Aktifkan lagi emote pemain yang dibisukan', () => { mutedEmoteUids.clear(); refreshEmoteMenu(); });
+            menu.append(emoteBtnHide, emoteBtnVoice, emoteBtnUnmute);
+            refreshEmoteMenu();
+            const openBtn = make('em-open', '😀', 'Emote & quick chat', () => { menu.hidden = !menu.hidden; });
+            box.append(menu, openBtn);
             view.append(box);
+            // Ketuk avatar sendiri juga membuka menu
+            const myBadge = document.getElementById('my-avatar-badge');
+            if (myBadge) {
+                myBadge.style.cursor = 'pointer'; myBadge.title = 'Ketuk untuk emote & quick chat';
+                myBadge.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; });
+            }
+            document.addEventListener('click', (ev) => { if (!menu.hidden && !box.contains(ev.target)) menu.hidden = true; });
         }
         initEmoteUI();
 
@@ -241,7 +456,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 icon: 'shield',
                 colorClass: 'skill-common',
                 badgeColor: 'text-sky-300',
-                shortDesc: 'Kebal serangan skill lawan (pecah saat ditarget, atau hangus setelah 2 putaran).'
+                shortDesc: 'Kebal serangan skill lawan (pecah saat ditarget, atau hangus setelah 3 putaran).'
             },
             {
                 id: 'peek',
@@ -306,7 +521,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 icon: 'scale',
                 colorClass: 'skill-rare',
                 badgeColor: 'text-emerald-300',
-                shortDesc: 'Semua pemain bisa melihat kartu di tangan semua pemain selama 1 putaran penuh. Ketahuan siapa yang kartunya ampas!'
+                shortDesc: 'Semua pemain bisa melihat kartu di tangan semua pemain sampai giliran pemain berikutnya selesai. Ketahuan siapa yang kartunya ampas!'
             },
             {
                 id: 'thief',
@@ -359,6 +574,45 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 colorClass: 'skill-mythic',
                 badgeColor: 'text-fuchsia-300',
                 shortDesc: 'Lihat semua kartu di meja, pilih 4 kartu terbaik untukmu. Sisanya dibagi acak ke pemain lain. Hanya di fase Ambil Kartu.'
+            },
+            {
+                id: 'scavenger',
+                iconId: 'skill-pemulung',
+                accent: '#7dd3fc',
+                rankOrder: 3,
+                name: 'Pemulung',
+                rarity: 'common',
+                rarityLabel: 'Common • Aman',
+                icon: 'trash-2',
+                colorClass: 'skill-common',
+                badgeColor: 'text-sky-300',
+                shortDesc: 'Pilih 1 kartu mana saja dari tumpukan buangan, langsung masuk ke tanganmu (pengganti ambil kartu). Hanya di fase Ambil Kartu.'
+            },
+            {
+                id: 'seatswap',
+                iconId: 'skill-tukar-kursi',
+                accent: '#93c5fd',
+                rankOrder: 5,
+                name: 'Tukar Kursi',
+                rarity: 'rare',
+                rarityLabel: 'Rare • Strategi',
+                icon: 'armchair',
+                colorClass: 'skill-rare',
+                badgeColor: 'text-blue-300',
+                shortDesc: 'Tukar posisi kursimu dengan 1 pemain pilihanmu. Urutan giliran berubah mulai giliran berikutnya.'
+            },
+            {
+                id: 'mirror',
+                iconId: 'skill-cermin',
+                accent: '#d8b4fe',
+                rankOrder: 6,
+                name: 'Cermin',
+                rarity: 'epic',
+                rarityLabel: 'Epic • Pasif',
+                icon: 'flip-horizontal-2',
+                colorClass: 'skill-epic',
+                badgeColor: 'text-purple-300',
+                shortDesc: 'Aktifkan & pilih 1 pemain. Saat kamu diserang Pencuri/Impostor/Penerawang, serangannya dipantulkan ke pemain itu. Skip, Reverse, Iblis & Dewa tetap menembus.'
             }
         ];
 
@@ -716,7 +970,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
         // ---- NOTIF PERMAINAN: semua pesan di dalam game tampil di banner giliran (satu tempat) ----
         const noticeQueue = []; let noticeCur = null, noticeTimer = null;
+        // Banner giliran/notif di bawah meja: true = tampil seperti dulu, false = disembunyikan (kode tetap utuh).
+        // Mau dikembalikan? Ubah jadi true.
+        const SHOW_TURN_BANNER = false;
+        document.body.classList.toggle('turn-banner-off', !SHOW_TURN_BANNER);
+
         function pushBannerNotice(n) {
+            if (!SHOW_TURN_BANNER) return;
             const last = noticeQueue[noticeQueue.length - 1];
             if (last && last.text && last.text === n.text) return;
             noticeQueue.push(n);
@@ -747,8 +1007,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function showToast(message, type = 'info') {
             const gv = document.getElementById('view-game');
             if (gv && !gv.classList.contains('hidden') && document.getElementById('player-turn-banner')) {
-                pushBannerNotice({ text: message, type });
-                return;
+                if (SHOW_TURN_BANNER) { pushBannerNotice({ text: message, type }); return; }
+                // Banner dimatikan: notif info/sukses dibuang, hanya error yang tetap tampil lewat toast biasa
+                if (type !== 'error') return;
             }
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -820,6 +1081,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     id: currentUser.uid, name, avatar: myAvatar, isBot: false,
                     hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false
                 }],
+                lobbyGuests: [],   // pemain yang join saat game berjalan (tunggu ronde berikutnya)
+                waitingIds: [],    // pemain yang memilih kembali ke waiting room setelah game selesai
+                kickedIds: [],     // pemain yang di-kick host (tidak bisa join lagi)
                 deck: [],
                 turnIndex: 0,
                 direction: 1,
@@ -862,22 +1126,30 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const data = snap.data();
                 const maxP = data.maxPlayers || 4;
 
+                if ((data.kickedIds || []).includes(currentUser.uid)) { showToast("Kamu dikeluarkan host dari room ini.", "error"); return; }
+
                 const existingIdx = data.players.findIndex(p => p.id === currentUser.uid);
-                if (existingIdx === -1) {
-                    if (data.status !== 'waiting') { showToast("Permainan sudah dimulai!", "error"); return; }
-                    if (data.players.length >= maxP) { showToast(`Room penuh (maksimal ${maxP} pemain)!`, "error"); return; }
-                    const updatedPlayers = [
-                        ...data.players,
-                        { id: currentUser.uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false }
-                    ];
-                    await updateDoc(docRef, { players: updatedPlayers, updatedAt: Date.now() });
+                const guests = data.lobbyGuests || [];
+                const alreadyGuest = guests.some(p => p.id === currentUser.uid);
+                if (existingIdx === -1 && !alreadyGuest) {
+                    const newPlayer = { id: currentUser.uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false };
+                    if (data.status === 'waiting') {
+                        if (data.players.length >= maxP) { showToast(`Room penuh (maksimal ${maxP} pemain)!`, "error"); return; }
+                        await updateDoc(docRef, { players: [...data.players, newPlayer], updatedAt: Date.now() });
+                    } else {
+                        // Game sedang berjalan / baru selesai: masuk waiting room sebagai tamu (antre ronde berikutnya)
+                        if (guests.length >= maxP) { showToast(`Antrean room penuh (maksimal ${maxP} orang)!`, "error"); return; }
+                        await updateDoc(docRef, { lobbyGuests: [...guests, newPlayer], updatedAt: Date.now() });
+                        showToast("Permainan sedang berjalan. Kamu masuk waiting room & ikut ronde berikutnya.", "info");
+                    }
                 }
 
                 roomCode = code;
                 gameMode = 'mabar';
                 isLeavingVoluntarily = false;
                 subscribeToRoom(code);
-                switchView(data.status === 'waiting' ? 'waiting' : 'game');
+                const backToGame = existingIdx !== -1 && data.status !== 'waiting' && !(data.waitingIds || []).includes(currentUser.uid);
+                switchView(backToGame ? 'game' : 'waiting');
             } catch (err) {
                 showToast("Gagal bergabung ke room.", "error");
             }
@@ -903,6 +1175,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (unsubscribeRoom) unsubscribeRoom();
             lastKnownPlayerIds = [];
             seenEmotes = null; lastRoomSig = '';
+            mutedEmoteUids.clear(); refreshEmoteMenu();
 
             unsubscribeRoom = onSnapshot(getRoomDocRef(code), (snap) => {
                 if (isLeavingVoluntarily) return;
@@ -925,8 +1198,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if ((prevStatus === 'waiting' || prevStatus === 'finished') && gameState.status === 'playing') playMatchStartVoice();
 
                 // Pastikan user sendiri masih ada di daftar pemain room (mencegah ghost state)
-                const amIStillInRoom = (gameState.players || []).some(p => p.id === currentUser.uid);
-                if (!amIStillInRoom) {
+                const myUid = currentUser.uid;
+                const amPlayer = (gameState.players || []).some(p => p.id === myUid);
+                const amGuest = (gameState.lobbyGuests || []).some(p => p.id === myUid);
+                if (!amPlayer && !amGuest) {
+                    if ((gameState.kickedIds || []).includes(myUid)) showToast("Kamu dikeluarkan oleh host.", "error");
                     cleanupLocalStateToLobby();
                     return;
                 }
@@ -946,7 +1222,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     triggerReverseFlashEffect();
                 }
 
-                if (gameState.status === 'waiting') {
+                // Tampilkan waiting room: saat status waiting, saat jadi tamu (ingame), atau saat pemain
+                // memilih "Waiting Room" setelah game selesai
+                const inWaitingView = gameState.status === 'waiting' || amGuest ||
+                    (gameState.status === 'finished' && (gameState.waitingIds || []).includes(myUid));
+                if (inWaitingView) {
+                    const sbModal = document.getElementById('modal-scoreboard');
+                    if (sbModal) sbModal.classList.add('hidden');
                     switchView('waiting');
                     renderWaitingRoom();
                 } else {
@@ -968,6 +1250,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function renderWaitingRoom() {
             if (!gameState) return;
             const maxP = gameState.maxPlayers || 4;
+            const status = gameState.status;
+            const guests = gameState.lobbyGuests || [];
+            const waitingIds = gameState.waitingIds || [];
+            const amIHost = gameState.hostId === currentUser.uid;
+            const canManage = amIHost && status !== 'playing';   // host hanya bisa kelola saat game tidak berjalan
             const variantText = gameState.variant === 'barbar'
                 ? `BARBAR • ${gameState.deckCount || 1} DEK (${maxP}P)`
                 : `CASUAL • ${gameState.deckCount || 1} DEK (${maxP}P)`;
@@ -976,9 +1263,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             document.getElementById('waiting-player-count').textContent = gameState.players.length;
             document.getElementById('waiting-max-players').textContent = maxP;
 
-            const listEl = document.getElementById('waiting-players-list');
-            const canRemoveBot = gameState.hostId === currentUser.uid && gameState.status === 'waiting';
-            listEl.innerHTML = gameState.players.map((p, idx) => {
+            const banner = document.getElementById('waiting-ingame-banner');
+            if (banner) {
+                if (status === 'playing') {
+                    banner.textContent = 'INGAME — permainan sedang berlangsung. Kamu ikut di ronde berikutnya.';
+                } else if (status === 'finished') {
+                    banner.textContent = 'Ronde selesai — menunggu host memulai lagi.';
+                }
+                banner.classList.toggle('hidden', status === 'waiting');
+            }
+
+            const rowHTML = (p, seatLabel, tagHTML, actionHTML) => {
                 const isHost = p.id === gameState.hostId;
                 const isMe = p.id === currentUser.uid;
                 return `
@@ -992,71 +1287,155 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 ${p.isBot ? '<span class="wr-ai-badge ml-1 text-[10px] px-1.5 py-0.5 rounded font-extrabold">AI</span>' : ''}
                                 ${isMe ? '<span class="ml-1 text-[10px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">Kamu</span>' : ''}
                                 ${isHost ? '<span class="ml-1 text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">Host</span>' : ''}
+                                ${tagHTML}
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <span class="text-xs text-slate-400">Kursi ${idx + 1}</span>
-                            ${p.isBot && canRemoveBot ? `<button type="button" data-remove-bot="${escapeHTML(p.id)}" title="Hapus bot" aria-label="Hapus ${escapeHTML(p.name)}" class="wr-remove-bot w-7 h-7 flex items-center justify-center rounded-full transition"><i data-lucide="x" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : ''}
+                            ${actionHTML}
                         </div>
                     </div>
                 `;
+            };
+            const removeBotBtn = (p) => `<button type="button" data-remove-bot="${escapeHTML(p.id)}" title="Hapus bot" aria-label="Hapus ${escapeHTML(p.name)}" class="wr-remove-bot w-7 h-7 flex items-center justify-center rounded-full transition"><i data-lucide="x" class="w-3.5 h-3.5 pointer-events-none"></i></button>`;
+            const kickBtn = (p) => `<button type="button" data-kick="${escapeHTML(p.id)}" title="Keluarkan pemain" aria-label="Keluarkan ${escapeHTML(p.name)}" class="wr-remove-bot w-7 h-7 flex items-center justify-center rounded-full transition"><i data-lucide="user-x" class="w-3.5 h-3.5 pointer-events-none"></i></button>`;
+            const tagStyle = 'ml-1 text-[10px] px-1.5 py-0.5 rounded font-bold';
+
+            const playersHTML = gameState.players.map((p, idx) => {
+                let tag = '';
+                if (status === 'playing') tag = `<span class="${tagStyle} bg-rose-500/20 text-rose-300">INGAME</span>`;
+                else if (status === 'finished' && !p.isBot && !waitingIds.includes(p.id)) tag = `<span class="${tagStyle} bg-slate-600/40 text-slate-300">Lihat skor</span>`;
+                let action = '';
+                if (p.isBot && canManage) action = removeBotBtn(p);
+                else if (!p.isBot && canManage && p.id !== currentUser.uid) action = kickBtn(p);
+                return rowHTML(p, `Kursi ${idx + 1}`, tag, action);
             }).join('');
 
-            const amIHost = gameState.hostId === currentUser.uid;
-            document.getElementById('host-controls').classList.toggle('hidden', !amIHost);
-            document.getElementById('guest-waiting-msg').classList.toggle('hidden', amIHost);
+            let guestsHTML = '';
+            if (guests.length) {
+                const freeSeats = Math.max(0, maxP - gameState.players.length);
+                guestsHTML = `<div class="text-[10px] uppercase tracking-wider text-slate-400 pt-2">Menunggu ronde berikutnya (${guests.length})</div>` +
+                    guests.map((p, idx) => {
+                        const tag = `<span class="${tagStyle} bg-sky-500/20 text-sky-300">${idx < freeSeats ? 'Ronde berikutnya' : 'Antre'}</span>`;
+                        let action = '';
+                        if (canManage) action = p.isBot ? removeBotBtn(p) : (p.id !== currentUser.uid ? kickBtn(p) : '');
+                        return rowHTML(p, 'Menunggu', tag, action);
+                    }).join('');
+            }
+            document.getElementById('waiting-players-list').innerHTML = playersHTML + guestsHTML;
 
+            document.getElementById('host-controls').classList.toggle('hidden', !canManage);
+            const guestMsg = document.getElementById('guest-waiting-msg');
+            guestMsg.classList.toggle('hidden', canManage);
+            guestMsg.textContent = status === 'playing' ? 'Menunggu ronde selesai...' : 'Menunggu Host...';
+
+            const startLabel = document.querySelector('#btn-start-mabar span');
+            if (startLabel) startLabel.textContent = status === 'finished' ? 'Main Lagi' : 'Mulai';
+
+            const full = gameState.players.length + guests.length >= maxP;
             const addBotBtn = document.getElementById('btn-add-bot');
-            addBotBtn.disabled = gameState.players.length >= maxP;
-            addBotBtn.classList.toggle('opacity-50', gameState.players.length >= maxP);
+            addBotBtn.disabled = full;
+            addBotBtn.classList.toggle('opacity-50', full);
             lucide.createIcons();
         }
 
         async function addBotToWaitingRoom() {
+            if (!gameState || gameState.hostId !== currentUser.uid || gameState.status === 'playing') return;
             const maxP = gameState.maxPlayers || 4;
-            if (!gameState || gameState.players.length >= maxP) return;
-            const usedNames = gameState.players.map(p => p.name);
+            const guests = gameState.lobbyGuests || [];
+            if (gameState.players.length + guests.length >= maxP) return;
+            const usedNames = [...gameState.players, ...guests].map(p => p.name);
+            const total = gameState.players.length + guests.length;
             const pickedBot = pickBotsFromRoster(1, usedNames)[0];
-            const availableName = pickedBot ? pickedBot.name : `Pemain ${gameState.players.length + 1}`;
-            const pickedAvatar = pickedBot ? pickedBot.avatar : BOT_PRESET_AVATARS[gameState.players.length % BOT_PRESET_AVATARS.length];
+            const availableName = pickedBot ? pickedBot.name : `Pemain ${total + 1}`;
+            const pickedAvatar = pickedBot ? pickedBot.avatar : BOT_PRESET_AVATARS[total % BOT_PRESET_AVATARS.length];
 
-            const updatedPlayers = [
-                ...gameState.players,
-                {
-                    id: 'bot-' + Math.random().toString(36).substring(2, 8),
-                    name: availableName,
-                    avatar: pickedAvatar,
-                    isBot: true, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false
-                }
-            ];
-            await updateDoc(getRoomDocRef(roomCode), { players: updatedPlayers, updatedAt: Date.now() });
+            const newBot = {
+                id: 'bot-' + Math.random().toString(36).substring(2, 8),
+                name: availableName,
+                avatar: pickedAvatar,
+                isBot: true, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false
+            };
+            // Status waiting: bot langsung dapat kursi. Setelah game selesai: bot masuk antrean ronde berikutnya.
+            const patch = gameState.status === 'waiting'
+                ? { players: [...gameState.players, newBot] }
+                : { lobbyGuests: [...guests, newBot] };
+            await updateDoc(getRoomDocRef(roomCode), { ...patch, updatedAt: Date.now() });
         }
 
         async function removeBotFromWaitingRoom(botId) {
-            if (!gameState || gameState.status !== 'waiting' || gameState.hostId !== currentUser.uid) return;
-            const target = gameState.players.find(p => p.id === botId);
+            if (!gameState || gameState.status === 'playing' || gameState.hostId !== currentUser.uid) return;
+            const guests = gameState.lobbyGuests || [];
+            const inPlayers = gameState.players.find(p => p.id === botId);
+            const inGuests = guests.find(p => p.id === botId);
+            const target = inPlayers || inGuests;
             if (!target || !target.isBot) return;   // hanya bot yang boleh dihapus
-            const updatedPlayers = gameState.players.filter(p => p.id !== botId);
+            const patch = inPlayers
+                ? { players: gameState.players.filter(p => p.id !== botId) }
+                : { lobbyGuests: guests.filter(p => p.id !== botId) };
             try {
-                await updateDoc(getRoomDocRef(roomCode), { players: updatedPlayers, updatedAt: Date.now() });
+                await updateDoc(getRoomDocRef(roomCode), { ...patch, updatedAt: Date.now() });
             } catch (err) {
                 showToast("Gagal menghapus bot.", "error");
             }
         }
 
+        // Host mengeluarkan pemain manusia dari room (waiting room atau setelah game selesai)
+        async function kickPlayerFromRoom(targetId) {
+            if (!gameState || gameMode !== 'mabar' || gameState.status === 'playing') return;
+            if (gameState.hostId !== currentUser.uid || targetId === currentUser.uid) return;
+            const guests = gameState.lobbyGuests || [];
+            const target = gameState.players.find(p => p.id === targetId) || guests.find(p => p.id === targetId);
+            if (!target || target.isBot) return;
+            try {
+                await updateDoc(getRoomDocRef(roomCode), {
+                    players: gameState.players.filter(p => p.id !== targetId),
+                    lobbyGuests: guests.filter(p => p.id !== targetId),
+                    waitingIds: arrayRemove(targetId),
+                    kickedIds: arrayUnion(targetId),
+                    lastEventNotice: `${target.name} dikeluarkan oleh host.`,
+                    updatedAt: Date.now()
+                });
+            } catch (err) {
+                showToast("Gagal mengeluarkan pemain.", "error");
+            }
+        }
+
+        // Dari scoreboard: pindah ke waiting room (hanya untuk pemain ini, game lain tidak terganggu)
+        async function goBackToWaitingRoom() {
+            if (gameMode !== 'mabar' || !roomCode || !gameState || gameState.status !== 'finished') return;
+            const modal = document.getElementById('modal-scoreboard');
+            modal.classList.add('hidden');
+            try {
+                await updateDoc(getRoomDocRef(roomCode), { waitingIds: arrayUnion(currentUser.uid), updatedAt: Date.now() });
+            } catch (err) {
+                modal.classList.remove('hidden');
+                showToast("Gagal kembali ke waiting room.", "error");
+            }
+        }
+
         async function startMatch() {
-            if (!gameState || gameState.players.length < 2) {
+            if (!gameState) return;
+            // Tamu waiting room (join saat game berjalan) naik jadi pemain selama kursi masih ada; sisanya tetap antre
+            let roster = gameState.players;
+            let queue = gameState.lobbyGuests || [];
+            if (gameMode === 'mabar' && queue.length) {
+                const freeSeats = Math.max(0, (gameState.maxPlayers || 4) - roster.length);
+                roster = [...roster, ...queue.slice(0, freeSeats)];
+                queue = queue.slice(freeSeats);
+            }
+            if (roster.length < 2) {
                 showToast("Minimal butuh 2 pemain untuk mulai!", "error");
                 return;
             }
             const dCount = gameState.deckCount || 1;
             const deck = createShuffledDeck(dCount);
-            const players = gameState.players.map(p => ({
+            const players = roster.map(p => ({
                 ...p,
                 hand: deck.splice(0, 4),
                 discardPile: [],
                 skills: [],
                 shieldTurns: 0,
+                mirrorTargetId: null,
                 riskBonus: false,
                 reached41At: null
             }));
@@ -1067,6 +1446,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 status: 'playing',
                 deck,
                 players,
+                lobbyGuests: queue,
+                waitingIds: [],
                 turnIndex: 0,
                 direction: 1,
                 turnCount: 1,
@@ -1173,14 +1554,37 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         const data = snap.data();
                         const leavingIdx = (data.players || []).findIndex(p => p.id === uid);
 
-                        if (leavingIdx !== -1) {
+                        const guestList = data.lobbyGuests || [];
+                        const leavingGuest = guestList.find(p => p.id === uid);
+
+                        if (leavingIdx === -1 && leavingGuest) {
+                            // Tamu waiting room keluar: cukup hapus dari antrean
+                            await updateDoc(docRef, {
+                                lobbyGuests: guestList.filter(p => p.id !== uid),
+                                updatedAt: Date.now()
+                            });
+                        } else if (leavingIdx !== -1) {
                             const leavingPlayer = data.players[leavingIdx];
                             const remainingPlayers = data.players.filter(p => p.id !== uid);
                             const humanPlayersLeft = remainingPlayers.filter(p => !p.isBot);
+                            const humanGuests = guestList.filter(p => !p.isBot);
 
-                            // Jika tidak ada lagi pemain manusia tersisa, hapus room dari database
-                            if (humanPlayersLeft.length === 0) {
+                            if (humanPlayersLeft.length === 0 && humanGuests.length === 0) {
+                                // Tidak ada manusia tersisa (pemain maupun tamu): hapus room dari database
                                 await deleteDoc(docRef);
+                            } else if (humanPlayersLeft.length === 0) {
+                                // Pemain habis tapi masih ada tamu: tamu jadi pemain dan room kembali ke waiting
+                                await updateDoc(docRef, {
+                                    players: guestList,
+                                    lobbyGuests: [],
+                                    waitingIds: [],
+                                    hostId: humanGuests[0].id,
+                                    status: 'waiting',
+                                    deck: [],
+                                    turnIndex: 0,
+                                    lastEventNotice: `${leavingPlayer.name} keluar dari permainan.`,
+                                    updatedAt: Date.now()
+                                });
                             } else {
                                 // Pindahkan hak Host jika yang keluar adalah Host
                                 const nextHostId = (data.hostId === uid) ? humanPlayersLeft[0].id : data.hostId;
@@ -1190,6 +1594,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                     await updateDoc(docRef, {
                                         players: remainingPlayers,
                                         hostId: nextHostId,
+                                        waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                         lastEventNotice: noticeText,
                                         updatedAt: Date.now()
                                     });
@@ -1220,6 +1625,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                         await updateDoc(docRef, {
                                             players: remainingPlayers,
                                             hostId: nextHostId,
+                                        waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                             deck: updatedDeck,
                                             turnIndex: 0,
                                             lastDiscarderIdx: -1,
@@ -1233,6 +1639,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                         await updateDoc(docRef, {
                                             players: remainingPlayers,
                                             hostId: nextHostId,
+                                        waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                             deck: updatedDeck,
                                             turnIndex: nextTurnIdx,
                                             turnPhase: nextTurnPhase,
@@ -1375,7 +1782,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const frame = document.createElement('iframe');
                 frame.id = 'gacha-frame';
                 frame.setAttribute('allowtransparency', 'true');
-                frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:100;background:transparent;';
+                frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:100;background:transparent;visibility:hidden;';   // disembunyikan sampai efek siap: mencegah kilatan layar polos saat halaman efek masih dimuat
                 const watch = setInterval(() => { if (!playing()) close(); }, 500);
                 const close = () => { clearInterval(watch); frame.remove(); };
                 let finished = false;
@@ -1389,7 +1796,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         if (id === null) close(); else setTimeout(close, 1400);   // biarkan efek mendarat selesai
                         if (playing()) await finishGacha(id);
                     }
-                }); } catch (e) {   // library gagal dimuat (offline): skill tetap diberikan agar game tidak macet
+                }); setTimeout(() => { frame.style.visibility = 'visible'; }, 120); } catch (e) {   // library gagal dimuat (offline): skill tetap diberikan agar game tidak macet
                     console.warn('gacha fx', e); close(); finishGacha(choices[0].id);
                 } };
                 frame.src = 'vfx/gacha-proto.html';
@@ -1800,7 +2207,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (skillId === 'shield') {
                 let updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
                 updatedPlayers = updatedPlayers.map(p =>
-                    p.id === myPlayer.id ? { ...p, shieldTurns: 2 } : p
+                    p.id === myPlayer.id ? { ...p, shieldTurns: SHIELD_DURATION } : p
                 );
                 await saveGameStateUpdate({ players: updatedPlayers });
                 return;
@@ -1865,7 +2272,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             // 8. KEJUJURAN
             if (skillId === 'honesty') {
                 const updatedPlayers = consumeMySkill(gameState.players, myPlayer.id, skillIndex);
-                await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + gameState.players.length });
+                await saveGameStateUpdate({ players: updatedPlayers, honestyUntil: (gameState.turnCount || 1) + HONESTY_TURNS });
                 return;
             }
             // 9. PESULAP
@@ -1873,22 +2280,126 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             // 10. DEWA
             if (skillId === 'god') { openGodModal(skillIndex); return; }
 
-            openTargetSelectionModal(skillMeta, skillIndex);
+            // 11. PEMULUNG
+            if (skillId === 'scavenger') { openScavengerModal(skillIndex); return; }
+            // 13. CERMIN sudah aktif: tidak bisa diaktifkan dua kali
+            if (skillId === 'mirror' && myPlayer.mirrorTargetId) { pendingEvt = null; return; }
+
+            openTargetSelectionModal(skillMeta, skillIndex);   // Peek, Impostor, Pencuri, Tukar Kursi, Cermin
+        }
+
+        // ---- CERMIN: kalau korban punya Cermin aktif, serangan dialihkan ke pemain pilihan pemiliknya ----
+        // Mengembalikan null kalau tidak ada pantulan; target pantulan yang sudah keluar = Cermin tidak terpakai.
+        function applyMirror(playersList, victimId) {
+            const victim = playersList.find(p => p.id === victimId);
+            if (!victim || !victim.mirrorTargetId || !(victim.skills || []).includes('mirror')) return null;
+            const newTarget = playersList.find(p => p.id === victim.mirrorTargetId);
+            if (!newTarget) return null;
+            const players = playersList.map(p => {
+                if (p.id !== victimId) return p;
+                const sk = [...(p.skills || [])];
+                sk.splice(sk.indexOf('mirror'), 1);
+                return { ...p, skills: sk, mirrorTargetId: null };
+            });
+            return { players, target: players.find(p => p.id === newTarget.id), victimName: victim.name };
+        }
+
+        function showMirrorAnnounce(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            d.style.cssText = 'position:fixed;left:50%;top:17%;transform:translate(-50%,-10px) scale(.92);z-index:98;pointer-events:none;padding:9px 16px;border-radius:14px;font:800 13px/1.3 system-ui,sans-serif;color:#fff;text-align:center;max-width:88vw;background:linear-gradient(135deg,rgba(124,58,237,.95),rgba(190,24,93,.95));border:2px solid #fecaca;box-shadow:0 0 22px rgba(239,68,68,.65);opacity:0;transition:all .35s ease;';
+            document.body.appendChild(d);
+            requestAnimationFrame(() => { d.style.opacity = '1'; d.style.transform = 'translate(-50%,0) scale(1)'; });
+            setTimeout(() => { d.style.opacity = '0'; d.style.transform = 'translate(-50%,-8px) scale(.96)'; setTimeout(() => d.remove(), 400); }, 2800);
+        }
+
+        // ---- PEMULUNG: ambil 1 kartu mana saja dari tumpukan buangan (pengganti ambil kartu, fase Ambil Kartu) ----
+        function openScavengerModal(skillIndex) {
+            const cancel = msg => { pendingEvt = null; showToast(msg, 'error'); };
+            if (!gameState || gameState.turnPhase !== 'draw') { cancel('Pemulung hanya bisa dipakai di fase Ambil Kartu.'); return; }
+            const pile = gameState.centralDiscard || [];
+            const ownTop = gameState.lastDiscarderIdx !== undefined && gameState.lastDiscarderIdx === gameState.turnIndex;
+            const options = pile.map((c, i) => ({ c, i })).filter(o => !(ownTop && o.i === pile.length - 1));   // buangan sendiri yang paling baru tidak boleh diambil lagi
+            if (!options.length) { cancel('Tumpukan buangan masih kosong.'); return; }
+
+            isPausedForModal = true;
+            stopTurnCountdown();
+            const modal = document.getElementById('modal-skill-action');
+            const titleEl = document.getElementById('skill-action-title');
+            const descEl = document.getElementById('skill-action-desc');
+            const bodyEl = document.getElementById('skill-action-body');
+            const footerEl = document.getElementById('skill-action-footer');
+            playSound('arm');
+            titleEl.textContent = 'Skill: Pemulung';
+            descEl.textContent = 'Pilih 1 kartu dari tumpukan buangan. Kartu itu langsung masuk ke tanganmu, tanpa ambil dari stok.';
+            const freshDeadline = () => ({ turnDeadline: Date.now() + getTurnDurationMs() });
+            saveGameStateUpdate({ turnDeadline: Date.now() + getTurnDurationMs() + 60000 });
+            const key = c => c.id || `${c.rank}|${c.suit}|${c.deckIdx ?? c.d ?? ''}`;
+            let picked = null;
+
+            const closeModal = () => {
+                modal.classList.add('hidden');
+                isPausedForModal = false;
+                pendingEvt = null;
+                saveGameStateUpdate(freshDeadline());
+                syncTurnCountdown();
+            };
+            const confirmScavenge = async () => {
+                const fresh = gameState;
+                const act = fresh && fresh.players[fresh.turnIndex];
+                const curPile = (fresh && fresh.centralDiscard) || [];
+                const card = picked !== null ? curPile[picked] : null;
+                const chosen = options.find(o => o.i === picked);
+                const meNow = fresh && fresh.players.find(p => p.id === currentUser.uid);
+                const ok = card && chosen && key(card) === key(chosen.c) && act && act.id === currentUser.uid &&
+                    fresh.turnPhase === 'draw' && meNow && (meNow.skills || [])[skillIndex] === 'scavenger';
+                if (!ok) {
+                    modal.classList.add('hidden'); isPausedForModal = false; pendingEvt = null;
+                    showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'error');
+                    saveGameStateUpdate(freshDeadline());
+                    return;
+                }
+                const newPile = curPile.filter((_, i) => i !== picked);
+                const updated = consumeMySkill(fresh.players, currentUser.uid, skillIndex)
+                    .map(p => p.id === currentUser.uid ? { ...p, hand: [...p.hand, card] } : p);
+                modal.classList.add('hidden');
+                isPausedForModal = false;
+                playSound('take_discard');
+                selectedCardIndex = null;
+                await saveGameStateUpdate({ players: updated, centralDiscard: newPile, turnPhase: 'discard', turnDeadline: Date.now() + getTurnDurationMs() });
+            };
+            const render = () => {
+                bodyEl.innerHTML = `
+                    <span class="block text-xs font-bold text-slate-300">Tumpukan buangan (${options.length} kartu, yang terbaru di kanan):</span>
+                    <div class="flex flex-wrap items-center justify-center gap-2 max-h-[46vh] overflow-y-auto p-2 bg-slate-950/70 rounded-xl border border-sky-500/30">
+                        ${options.map(o => `
+                            <div data-pile-idx="${o.i}" class="cursor-pointer rounded-lg transition ${picked === o.i ? 'ring-4 ring-sky-400 -translate-y-1.5' : 'opacity-90 hover:opacity-100'}">
+                                ${renderCardHTML(o.c, { size: 'small' })}
+                            </div>`).join('')}
+                    </div>`;
+                footerEl.innerHTML = `<button type="button" id="btn-confirm-scavenge" ${picked === null ? 'disabled' : ''} class="px-5 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-bold rounded-xl text-xs">Ambil Kartu Ini</button>`;
+                bodyEl.querySelectorAll('[data-pile-idx]').forEach(el => { el.onclick = () => { picked = parseInt(el.getAttribute('data-pile-idx'), 10); render(); }; });
+                document.getElementById('btn-confirm-scavenge').onclick = confirmScavenge;
+            };
+            document.getElementById('btn-close-skill-action').onclick = () => { playSound('cancel'); closeModal(); };
+            modal.classList.remove('hidden');
+            render();
         }
 
         // Tukar kartu aman: cari kartu lewat id (bukan indeks lama) & batalkan jika giliran/tangan sudah berubah
-        function buildSafeCardSwap(skillId, skillIndex, targetId, myCard, theirCard) {
+        function buildSafeCardSwap(skillId, skillIndex, targetId, myCard, theirCard, plist) {
             if (!gameState || gameState.status !== 'playing') return null;
+            const base = plist || gameState.players;
             const act = gameState.players[gameState.turnIndex];
             if (!act || act.id !== currentUser.uid) return null;
             const key = c => c.id || `${c.rank}|${c.suit}|${c.deckIdx ?? c.d ?? ''}`;
-            const meNow = gameState.players.find(p => p.id === currentUser.uid);
-            const tNow = gameState.players.find(p => p.id === targetId);
-            if (!meNow || !tNow || (meNow.skills || [])[skillIndex] !== skillId) return null;
+            const meNow = base.find(p => p.id === currentUser.uid);
+            const tNow = base.find(p => p.id === targetId);
+            if (!meNow || !tNow || meNow.id === tNow.id || (meNow.skills || [])[skillIndex] !== skillId) return null;
             const mi = meNow.hand.findIndex(c => key(c) === key(myCard));
             const ti = tNow.hand.findIndex(c => key(c) === key(theirCard));
             if (mi < 0 || ti < 0) return null;
-            return consumeMySkill(gameState.players, currentUser.uid, skillIndex).map(p => {
+            return consumeMySkill(base, currentUser.uid, skillIndex).map(p => {
                 if (p.id === meNow.id) return { ...p, hand: p.hand.map((c, i) => i === mi ? theirCard : c) };
                 if (p.id === tNow.id) return { ...p, hand: p.hand.map((c, i) => i === ti ? myCard : c) };
                 return p;
@@ -1896,6 +2407,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         }
 
         function openTargetSelectionModal(skillMeta, skillIndex) {
+            const neutralSkill = skillMeta.id === 'seatswap' || skillMeta.id === 'mirror';   // bukan serangan: Berlindung tidak relevan
             isPausedForModal = true;
             stopTurnCountdown();
 
@@ -1926,7 +2438,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                     <span class="text-[11px] text-slate-400">${opp.hand.length} Kartu di tangan</span>
                                 </div>
                             </div>
-                            ${(opp.shieldTurns || 0) > 0
+                            ${((opp.shieldTurns || 0) > 0 && !neutralSkill)
                                 ? '<span class="px-2 py-0.5 rounded-full patji-shield-badge text-[10px] font-bold">Berlindung</span>'
                                 : '<span class="text-xs font-bold text-rose-300">Pilih &rarr;</span>'}
                         </button>
@@ -1945,10 +2457,47 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
             bodyEl.querySelectorAll('[data-target-id]').forEach(btn => {
                 btn.onclick = async () => {
-                    const targetId = btn.getAttribute('data-target-id');
-                    const targetPlayer = gameState.players.find(p => p.id === targetId);
+                    let targetId = btn.getAttribute('data-target-id');
+                    let targetPlayer = gameState.players.find(p => p.id === targetId);
                     if (!targetPlayer) return;
                     if (pendingEvt) { pendingEvt.targetName = targetPlayer.name; pendingEvt.targetId = targetPlayer.id; }
+                    const abortStale = () => {
+                        modal.classList.add('hidden'); isPausedForModal = false; pendingEvt = null;
+                        showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'error');
+                        saveGameStateUpdate(freshDeadline());
+                    };
+
+                    // --- TUKAR KURSI: tukar posisi kursi dengan pemain pilihan (bukan serangan: tidak kena Berlindung/Cermin) ---
+                    if (skillMeta.id === 'seatswap') {
+                        const plist = gameState.players;
+                        const i = plist.findIndex(p => p.id === currentUser.uid), j = plist.findIndex(p => p.id === targetId);
+                        const act = plist[gameState.turnIndex];
+                        if (i < 0 || j < 0 || i === j || !act || act.id !== currentUser.uid || (plist[i].skills || [])[skillIndex] !== 'seatswap') { abortStale(); return; }
+                        const swapped = consumeMySkill(plist, currentUser.uid, skillIndex);
+                        [swapped[i], swapped[j]] = [swapped[j], swapped[i]];
+                        const remap = idx => idx === i ? j : idx === j ? i : idx;
+                        const patch = { players: swapped, turnIndex: remap(gameState.turnIndex) };   // giliran berjalan lanjut dari kursi baru
+                        if (gameState.lastDiscarderIdx !== undefined && gameState.lastDiscarderIdx !== null) patch.lastDiscarderIdx = remap(gameState.lastDiscarderIdx);
+                        modal.classList.add('hidden'); isPausedForModal = false;
+                        await saveGameStateUpdate({ ...patch, ...freshDeadline() });
+                        return;
+                    }
+
+                    // --- CERMIN: aktifkan & pilih target pantulan (diam-diam, tanpa popup); skill tetap di slot sampai terpicu ---
+                    if (skillMeta.id === 'mirror') {
+                        const meP = gameState.players.find(p => p.id === currentUser.uid);
+                        const act = gameState.players[gameState.turnIndex];
+                        if (!meP || !act || act.id !== currentUser.uid || (meP.skills || [])[skillIndex] !== 'mirror' || meP.mirrorTargetId) { abortStale(); return; }
+                        pendingEvt = null;
+                        const np = gameState.players.map(p => p.id === currentUser.uid ? { ...p, mirrorTargetId: targetId } : p);
+                        modal.classList.add('hidden'); isPausedForModal = false;
+                        playSound('arm');
+                        showMirrorAnnounce(`🪞 Cermin aktif — serangan akan dipantulkan ke ${targetPlayer.name}`);
+                        await saveGameStateUpdate({ players: np, ...freshDeadline() });
+                        return;
+                    }
+
+                    let basePlayers = gameState.players;   // daftar pemain acuan (sudah tanpa Cermin korban kalau terpantul)
 
                     if ((targetPlayer.shieldTurns || 0) > 0) {
                         if (pendingEvt) pendingEvt.blocked = true;
@@ -1963,8 +2512,30 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                         return;
                     }
 
+                    // CERMIN milik korban: serangan dipantulkan ke pemain pilihan pemiliknya
+                    const refl = applyMirror(gameState.players, targetId);
+                    if (refl) {
+                        basePlayers = refl.players;
+                        const nt = refl.target;
+                        if (pendingEvt) { pendingEvt.mirroredFrom = refl.victimName; pendingEvt.targetName = nt.name; pendingEvt.targetId = nt.id; }
+                        if (nt.id === currentUser.uid) {   // terpantul balik ke penyerang: skill gagal total
+                            if (pendingEvt) pendingEvt.backfire = true;
+                            modal.classList.add('hidden'); isPausedForModal = false;
+                            await saveGameStateUpdate({ players: consumeMySkill(basePlayers, currentUser.uid, skillIndex), ...freshDeadline() });
+                            return;
+                        }
+                        targetId = nt.id; targetPlayer = nt;
+                        if ((nt.shieldTurns || 0) > 0) {   // target pantulan punya Berlindung: terblokir & perisainya pecah
+                            if (pendingEvt) pendingEvt.blocked = true;
+                            const upd = consumeMySkill(basePlayers, currentUser.uid, skillIndex).map(p => p.id === nt.id ? { ...p, shieldTurns: 0 } : p);
+                            modal.classList.add('hidden'); isPausedForModal = false;
+                            await saveGameStateUpdate({ players: upd, ...freshDeadline() });
+                            return;
+                        }
+                    }
+
                     if (skillMeta.id === 'peek') {
-                        const updatedPlayers = consumeMySkill(gameState.players, currentUser.uid, skillIndex);
+                        const updatedPlayers = consumeMySkill(basePlayers, currentUser.uid, skillIndex);
                         await saveGameStateUpdate({ players: updatedPlayers });
 
                         titleEl.textContent = `Penerawang: Kartu ${targetPlayer.name}`;
@@ -1995,7 +2566,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     } else if (skillMeta.id === 'impostor') {
                         const me = gameState.players.find(p => p.id === currentUser.uid);
                         const deal = me && targetPlayer.hand.length ? pickImpostorDeal(me.hand, targetPlayer.hand) : null;
-                        const updatedPlayers = deal ? buildSafeCardSwap('impostor', skillIndex, targetId, deal.give, deal.take) : null;
+                        const updatedPlayers = deal ? buildSafeCardSwap('impostor', skillIndex, targetId, deal.give, deal.take, basePlayers) : null;
                         if (!updatedPlayers) {
                             modal.classList.add('hidden'); isPausedForModal = false;
                             showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'info');
@@ -2062,7 +2633,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 confirmBtn.onclick = async () => {
                                     const stolenCard = targetPlayer.hand[pickedTargetIdx];
                                     const givenCard = me.hand[pickedMyIdx];
-                                    const updatedPlayers = buildSafeCardSwap('thief', skillIndex, targetId, givenCard, stolenCard);
+                                    const updatedPlayers = buildSafeCardSwap('thief', skillIndex, targetId, givenCard, stolenCard, basePlayers);
                                     if (!updatedPlayers) {
                                         modal.classList.add('hidden'); isPausedForModal = false;
                                         showToast('Giliran/kartu sudah berubah, skill dibatalkan.', 'info');
@@ -2114,17 +2685,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if (!stillActive || stillActive.id !== activePlayer.id) return;   // giliran sudah pindah selama bot "berpikir"
 
                 if (gameState.turnPhase === 'draw') {
-                    if (gameState.variant === 'barbar' && (activePlayer.skills || []).length > 0 && Math.random() < 0.65) {
+                    if (gameState.variant === 'barbar' && (activePlayer.skills || []).length > 0 && !(activePlayer.skills[0] === 'mirror' && activePlayer.mirrorTargetId) && Math.random() < 0.65) {
                         const skId = activePlayer.skills[0];
                         pendingEvt = makeEvt('use', skId, activePlayer);
                         let botPlayers = consumeMySkill(gameState.players, activePlayer.id, 0);
                         let newDir = gameState.direction || 1;
+                        let botSeatPatch = null, botScavenge = null;
                         if (skId === 'devil' || skId === 'god') {
                             const sh = gameState.players.filter(p => p.id !== activePlayer.id && p.shieldTurns > 0).map(p => p.id);
                             if (sh.length) pendingEvt.shieldedIds = sh;
                         }
                         if (skId === 'shield') {
-                            botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, shieldTurns: 2 } : p);
+                            botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, shieldTurns: SHIELD_DURATION } : p);
                         } else if (skId === 'reverse') {
                             newDir *= -1;
                             triggerReverseFlashEffect();   // arah bot langsung ditulis ke gameState, jadi deteksi prevDir tidak akan memicu efek
@@ -2139,7 +2711,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             });
                         }
                         else if (skId === 'honesty') {
-                            botPendingExtra.honestyUntil = (gameState.turnCount || 1) + gameState.players.length;
+                            botPendingExtra.honestyUntil = (gameState.turnCount || 1) + HONESTY_TURNS;
                             gameState = { ...gameState, honestyUntil: botPendingExtra.honestyUntil };
                         } else if (skId === 'wizard') {
                             const cnt = {}; activePlayer.hand.forEach(c => cnt[c.suit] = (cnt[c.suit] || 0) + 1);
@@ -2147,8 +2719,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, hand: wizardHand(p.hand, suit) } : p);
                         } else if (skId === 'impostor') {
                             const foes = botPlayers.filter(p => p.id !== activePlayer.id);
-                            const foe = foes[Math.floor(Math.random() * foes.length)];
+                            let foe = foes[Math.floor(Math.random() * foes.length)];
+                            let backfire = false;
                             if (foe) {
+                                const refl = applyMirror(botPlayers, foe.id);   // Cermin korban memantulkan serangan
+                                if (refl) {
+                                    botPlayers = refl.players; foe = refl.target;
+                                    pendingEvt.mirroredFrom = refl.victimName;
+                                    pendingEvt.targetName = foe.name; pendingEvt.targetId = foe.id;
+                                    if (foe.id === activePlayer.id) { backfire = true; pendingEvt.backfire = true; }
+                                }
+                            }
+                            if (foe && !backfire) {
                                 pendingEvt.targetName = foe.name; pendingEvt.targetId = foe.id;
                                 if ((foe.shieldTurns || 0) > 0) {
                                     pendingEvt.blocked = true;
@@ -2172,11 +2754,54 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 const res = pick && buildGodResult(botPlayers.map(p => p.id === activePlayer.id ? { ...p, skills: ['god', ...(p.skills || [])] } : p), activePlayer.id, pick.ids, 0);
                                 if (res) { botPlayers = res.map(p => p.id === activePlayer.id ? { ...p, skills: (activePlayer.skills || []).slice(1) } : p); }
                             }
+                        } else if (skId === 'mirror') {
+                            // Bot mengaktifkan Cermin diam-diam: skill tidak habis, tanpa popup
+                            const foes = gameState.players.filter(p => p.id !== activePlayer.id);
+                            const foe = foes[Math.floor(Math.random() * foes.length)];
+                            botPlayers = gameState.players.map(p => p.id === activePlayer.id ? { ...p, mirrorTargetId: foe ? foe.id : null } : p);
+                            pendingEvt = null;
+                        } else if (skId === 'seatswap') {
+                            const i = botPlayers.findIndex(p => p.id === activePlayer.id);
+                            const others = botPlayers.map((_, idx) => idx).filter(idx => idx !== i);
+                            const j = others[Math.floor(Math.random() * others.length)];
+                            if (i >= 0 && j !== undefined) {
+                                const sw = [...botPlayers];
+                                [sw[i], sw[j]] = [sw[j], sw[i]];
+                                botPlayers = sw;
+                                const remap = idx => idx === i ? j : idx === j ? i : idx;
+                                pendingEvt.targetName = sw[i].name; pendingEvt.targetId = sw[i].id;
+                                botSeatPatch = { turnIndex: remap(gameState.turnIndex) };
+                                if (gameState.lastDiscarderIdx !== undefined && gameState.lastDiscarderIdx !== null) botSeatPatch.lastDiscarderIdx = remap(gameState.lastDiscarderIdx);
+                            }
+                        } else if (skId === 'scavenger') {
+                            // Pilih kartu buangan terbaik; kalau tidak ada yang menguntungkan, skill disimpan
+                            const pile = gameState.centralDiscard || [];
+                            const ownTop = gameState.lastDiscarderIdx !== undefined && gameState.lastDiscarderIdx === gameState.turnIndex;
+                            const hand4 = activePlayer.hand;
+                            const curScore = calculateRemi41Score(hand4).score;
+                            let best = null;
+                            pile.forEach((c, i) => {
+                                if (ownTop && i === pile.length - 1) return;
+                                const h5 = [...hand4, c];
+                                const sc = calculateRemi41Score(h5.filter((_, k) => k !== chooseBestCardToDiscardForBot(h5))).score;
+                                if (!best || sc > best.sc) best = { i, c, sc };
+                            });
+                            if (best && best.sc > curScore) {
+                                botPlayers = botPlayers.map(p => p.id === activePlayer.id ? { ...p, hand: [...p.hand, best.c] } : p);
+                                botScavenge = { centralDiscard: pile.filter((_, k) => k !== best.i) };
+                            } else {
+                                botPlayers = gameState.players; pendingEvt = null;
+                            }
                         }
-                        gameState = { ...gameState, players: botPlayers, direction: newDir };
+                        gameState = { ...gameState, players: botPlayers, direction: newDir, ...(botSeatPatch || {}) };
+                        if (botSeatPatch) Object.assign(botPendingExtra, botSeatPatch);
                         // gameState sudah diubah di atas, jadi event popup harus dititipkan langsung (skip/peek/thief bot belum ada efeknya)
-                        if (!['skip', 'peek', 'thief'].includes(skId)) botPendingExtra.lastEvent = pendingEvt;
+                        if (pendingEvt && !['skip', 'peek', 'thief'].includes(skId)) botPendingExtra.lastEvent = pendingEvt;
                         pendingEvt = null;
+                        if (botScavenge) {   // Pemulung bot menggantikan ambil kartu: langsung ke fase buang
+                            await saveGameStateUpdate({ players: gameState.players, centralDiscard: botScavenge.centralDiscard, turnPhase: 'discard', turnDeadline: Date.now() + getTurnDurationMs() });
+                            return;
+                        }
                     }
 
                     const takeable = getAvailableTakeableDiscard();
@@ -2264,9 +2889,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if (box) box.style.setProperty('--tp-e', (used * 360).toFixed(1) + 'deg');
             });
         }
+        function setTurnAlarm(on) {   // kedip merah di tepi layar (CSS: body.timer-alarm)
+            let v = document.getElementById('alarm-vignette');
+            if (on && !v) { v = document.createElement('div'); v.id = 'alarm-vignette'; v.setAttribute('aria-hidden', 'true'); document.body.appendChild(v); }
+            document.body.classList.toggle('timer-alarm', !!on);
+        }
         function stopTurnCountdown() {
             if (turnCountdownInterval) { clearInterval(turnCountdownInterval); turnCountdownInterval = null; }
             hideTurnTimers();
+            setTurnAlarm(false);
         }
 
         async function executeAutoTurnTimeout() {
@@ -2329,9 +2960,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const remainingSec = Math.ceil(remainingMs / 1000);
                 const curP = gameState.players[gameState.turnIndex];
                 if (curP) paintTurnTimer(curP.id, remainingSec, remainingMs);
-                if (curP && curP.id === currentUser.uid && remainingSec > 0 && remainingSec <= 5 && lastTickKey !== turnKey + remainingSec) {
+                // Alarm hanya untuk pemain yang sedang giliran: sisa <= 5 detik -> bunyi alarm, getar, tepi layar berkedip merah
+                const alarmOn = !!(curP && curP.id === currentUser.uid && remainingSec > 0 && remainingSec <= 5);
+                setTurnAlarm(alarmOn);
+                if (alarmOn && lastTickKey !== turnKey + remainingSec) {
                     lastTickKey = turnKey + remainingSec;
-                    playSound(remainingSec <= 2 ? 'tick_last' : 'tick');
+                    playSound('alarm');
+                    try { if (navigator.vibrate) navigator.vibrate(remainingSec <= 2 ? [160, 70, 160] : 110); } catch (e) {}
                 }
 
                 if (remainingMs <= 0 && autoTimeoutTriggeredForKey !== turnKey) {
@@ -2606,14 +3241,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     `;
                 }
                 const meta = getSkillMeta(skId);
+                const isMirror = skId === 'mirror';
+                const mirrorOn = isMirror && !!myPlayer.mirrorTargetId;   // Cermin sudah aktif: outline merah, tombol terkunci
+                const mirrorName = mirrorOn ? escapeHTML((gameState.players.find(q => q.id === myPlayer.mirrorTargetId) || {}).name || '?') : '';
+                const btnLabel = isMirror ? ((mirrorOn || isMyTurn) ? 'AKTIF' : 'TUNGGU') : (isMyTurn ? 'PAKAI' : 'TUNGGU');
                 return `
-                    <div class="pskill-slot" title="${meta.name}: ${meta.shortDesc}">
-                        <div class="skill-slot-card pskill-card pskill has-art ${meta.rarity}" style="--accent:${meta.accent}">
+                    <div class="pskill-slot" title="${mirrorOn ? `${meta.name} AKTIF: memantulkan serangan ke ${mirrorName}` : `${meta.name}: ${meta.shortDesc}`}">
+                        <div class="skill-slot-card pskill-card pskill has-art ${meta.rarity}${mirrorOn ? ' mirror-on' : ''}" style="--accent:${meta.accent}">
                             <img class="skill-art" src="assets/skills/${meta.id}.webp" alt="${meta.name}" draggable="false">
                             <span class="pskill-rar">${meta.rarity}</span>
                         </div>
-                        <button type="button" data-use-skill="${slotIdx}" ${!isMyTurn ? 'disabled' : ''} class="pskill-btn">
-                            ${isMyTurn ? 'PAKAI' : 'TUNGGU'}
+                        <button type="button" data-use-skill="${slotIdx}" ${(mirrorOn || !isMyTurn) ? 'disabled' : ''} class="pskill-btn${mirrorOn ? ' pskill-btn-on' : ''}">
+                            ${btnLabel}
                         </button>
                     </div>
                 `;
@@ -2633,12 +3272,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             legendary: { c: '#fbbf24', dur: 3000, n: 80, label: 'LEGENDARY' },
             mythic:    { c: '#e879f9', dur: 3800, n: 110, label: 'MYTHIC' }
         };
-        const SK_EMOJI = { shield: '🛡️', peek: '👁️', skip: '⏭️', reverse: '🔄', swap: '🔀', thief: '🎭', devil: '🔥', impostor: '🕵️', honesty: '⚖️', wizard: '🎩', god: '🌟' };
+        const SK_EMOJI = { shield: '🛡️', peek: '👁️', skip: '⏭️', reverse: '🔄', swap: '🔀', thief: '🎭', devil: '🔥', impostor: '🕵️', honesty: '⚖️', wizard: '🎩', god: '🌟', scavenger: '🗑️', seatswap: '💺', mirror: '🪞' };
         let pendingEvt = null, lastEvtId = null, winBusy = false;
 
-        function rollHighSkillId() {   // As: Impostor 35 • Kejujuran 15 • Pencuri 26 • Iblis 11 • Pesulap 9 • Dewa 4 (%)
+        function rollHighSkillId() {   // As: Impostor 30 • Kejujuran 12 • Tukar Kursi 10 • Pencuri 20 • Cermin 10 • Iblis 8 • Pesulap 7 • Dewa 3 (%)
             const r = Math.random() * 100;
-            return r < 35 ? 'impostor' : r < 50 ? 'honesty' : r < 76 ? 'thief' : r < 87 ? 'devil' : r < 96 ? 'wizard' : 'god';
+            return r < 30 ? 'impostor' : r < 42 ? 'honesty' : r < 52 ? 'seatswap' : r < 72 ? 'thief' : r < 82 ? 'mirror' : r < 90 ? 'devil' : r < 97 ? 'wizard' : 'god';
         }
         function makeEvt(type, skillId, player) {
             return { id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), ts: Date.now(), type, skillId, actorId: player.id, actorName: player.name };
@@ -2812,10 +3451,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     playCharacterVoice('haduuh jadi keliatan.MP3');
                 }
                 showSkillPop(e, mine);   // pakai skill -> pop up besar (dapat skill tetap banner kecil)
+                if (e.mirroredFrom) showMirrorAnnounce(e.backfire ? `🪞 Cermin ${e.mirroredFrom} memantul balik ke pengirim — skill gagal!` : `🪞 Cermin ${e.mirroredFrom} memantulkan ${m.name} ke ${e.targetName}!`);
                 rarityFx(m.rarity, innerWidth / 2, innerHeight * 0.45, m.rarity !== 'legendary' && m.rarity !== 'mythic');
                 const proto = playProtoCast(e, m);
-                if (!proto && window.VFX) setTimeout(() => VFX.skill(e.skillId, seatPoint(e.actorId), e.targetId ? seatPoint(e.targetId) : null,
-                    { actorId: e.actorId, targetId: e.targetId, actorName: e.actorName, targetName: e.targetName, meId: currentUser.uid, name: m.name, rarity: m.rarity, sound: false }), 280);
+                if (!proto && window.VFX) setTimeout(() => { try { VFX.skill(e.skillId, seatPoint(e.actorId), e.targetId ? seatPoint(e.targetId) : null,
+                    { actorId: e.actorId, targetId: e.targetId, actorName: e.actorName, targetName: e.targetName, meId: currentUser.uid, name: m.name, rarity: m.rarity, sound: false }); } catch (err) { console.warn('vfx', err); } }, 280);
                 if (window.SFX) {
                     const me = currentUser.uid;
                     const targetMe = !mine && (e.targetId === me || ((e.skillId === 'devil' || e.skillId === 'god') && !(e.shieldedIds || []).includes(me)));
@@ -3208,8 +3848,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             handleBotAutomationIfHost();
         }
 
+        // ---- Audit jumlah kartu: alat bantu mencari bug "kartu di tangan jadi 3" ----
+        // Tiap perubahan jumlah kartu dicatat di window.__handLog (25 terakhir). Kalau ada pemain yang kartunya
+        // tidak normal (normal = 4; pemain yang sedang fase buang boleh 4-5) -> peringatan + log keluar di Console.
+        window.__handLog = window.__handLog || [];
+        let _auditSig = '', _auditWarnedSig = '';
+        function auditHandSizes() {
+            if (!gameState || gameState.status !== 'playing' || !gameState.players) return;
+            const ev = gameState.lastEvent || {};
+            const sizes = gameState.players.map(p => `${p.name}:${(p.hand || []).length}`).join(' ');
+            const sig = [gameState.turnCount, gameState.turnIndex, gameState.turnPhase, sizes, ev.id].join('|');
+            if (sig === _auditSig) return;
+            _auditSig = sig;
+            const active = gameState.players[gameState.turnIndex];
+            window.__handLog.push({
+                jam: new Date().toLocaleTimeString(), giliran: gameState.turnCount, aktif: active ? active.name : '-', fase: gameState.turnPhase,
+                kartu: sizes, event: ev.type ? `${ev.type}/${ev.skillId} oleh ${ev.actorName || '?'} ke ${ev.targetName || '-'}${ev.blocked ? ' (terblokir)' : ''}` : '-'
+            });
+            if (window.__handLog.length > 25) window.__handLog.shift();
+            const bad = gameState.players.filter((p, i) => {
+                const n = (p.hand || []).length;
+                return (i === gameState.turnIndex && gameState.turnPhase === 'discard') ? (n !== 4 && n !== 5) : n !== 4;
+            });
+            if (bad.length && sig !== _auditWarnedSig) {
+                _auditWarnedSig = sig;
+                console.warn('[AUDIT KARTU] jumlah kartu tidak normal:', bad.map(p => `${p.name}=${p.hand.length}`).join(', '), '\n', JSON.stringify(window.__handLog, null, 1));
+                showToast('Terdeteksi jumlah kartu tidak normal. Log tersimpan di Console (F12).', 'error');
+            }
+        }
+
         function renderGameTable() {
             const p = capFx();
+            try { auditHandSizes(); } catch (err) { console.warn('audit', err); }
             detectNewDeal();
             if (gameState && gameState.variant === 'barbar') loadCastFrame();
             _renderGameTableOrig();
@@ -3224,6 +3894,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const totalPlayers = gameState.players.length;
             const activePlayer = gameState.players[gameState.turnIndex];
             const isMyTurn = activePlayer && activePlayer.id === currentUser.uid && gameState.status === 'playing';
+            if (isMyTurn) playMyTurnVoice();
             const isBarbar = gameState.variant === 'barbar';
 
             // Tema Meja & Header Badges
@@ -3245,7 +3916,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             document.getElementById('btn-knock-casual').classList.toggle('hidden', gameState.status !== 'playing');
             { const left = (gameState.honestyUntil || 0) - (gameState.turnCount || 1), on = left > 0 && gameState.status === 'playing';
               let hp = document.getElementById('honesty-pill');
-              if (on) { if (!hp) { hp = document.createElement('div'); hp.id = 'honesty-pill'; (document.getElementById('table-arena') || document.body).appendChild(hp); } hp.textContent = '⚖️ Kejujuran aktif — kartu terbuka 1 putaran'; }
+              if (on) { if (!hp) { hp = document.createElement('div'); hp.id = 'honesty-pill'; (document.getElementById('table-arena') || document.body).appendChild(hp); } hp.textContent = '⚖️ Kejujuran aktif — kartu terbuka 1 giliran'; }
               else if (hp) hp.remove(); }
             { const kb = document.getElementById('btn-knock-casual'), mk = gameState.players.find(p => p.id === currentUser.uid);
               const blocked = !!(mk && mk.hand.length > 4), off = !isMyTurn; kb.disabled = off;
@@ -3314,7 +3985,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             <span class="turn-timer hidden" data-timer-uid="${escapeHTML(opp.id)}"><i data-lucide="timer" class="w-3 h-3"></i><b>0s</b></span>
                             ${oppHasRing ? '<div class="patji-ring-spacer top"></div>' : ''}
                             <div data-emote-uid="${escapeHTML(opp.id)}" data-emote-size="${compactMode ? 'w-14 h-14' : 'w-20 h-20'}" class="patji-avatar-ring rounded-full p-1 ${hasShield ? 'bg-sky-400 shielded-aura' : (isOppTurn ? 'bg-amber-400 active-turn-badge' : 'bg-slate-700/90')} shadow-xl transition">
-                                ${renderAvatarSVG(emoteAvatar(opp.id, opp.avatar), compactMode ? 'w-14 h-14' : 'w-20 h-20')}
+                                ${renderAvatarSVG(emoteAvatar(opp.id, opp.avatar), compactMode ? 'w-14 h-14' : 'w-20 h-20')}${shieldVeilHTML(opp)}
                             </div>
                             ${oppHasRing ? '<div class="patji-ring-spacer"></div>' : ''}
                             ${hasShield ? '<span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-sky-500 text-slate-950 flex items-center justify-center shadow"><i data-lucide="shield" class="w-3 h-3"></i></span>' : ''}
@@ -3417,7 +4088,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const myBadgeEl = document.getElementById('my-avatar-badge');
             myBadgeEl.className = `patji-avatar-frame rounded-full ring-2 ${(myPlayer.shieldTurns || 0) > 0 ? 'ring-sky-400 shielded-aura' : (isMyTurn ? 'ring-amber-400 active-turn-badge' : 'ring-amber-400')} shadow-lg shrink-0${(myPlayer.avatar || myAvatar || {}).ring ? ' has-ring' : ''}`;
             myBadgeEl.dataset.emoteUid = currentUser.uid; myBadgeEl.dataset.emoteSize = 'w-20 h-20';
-            myBadgeEl.innerHTML = renderAvatarSVG(emoteAvatar(currentUser.uid, myPlayer.avatar || myAvatar), 'w-20 h-20');
+            myBadgeEl.innerHTML = renderAvatarSVG(emoteAvatar(currentUser.uid, myPlayer.avatar || myAvatar), 'w-20 h-20') + shieldVeilHTML(myPlayer);
             const myRole = myPlayer.id === gameState.hostId ? 'HOST' : 'PLAYER';
             document.getElementById('my-player-caption').textContent = `${myRole} • ${myPlayer.hand.length} Kartu`;
 
@@ -3577,6 +4248,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const rematchBtn = document.getElementById('btn-rematch');
             const canRematch = gameMode === 'solo' || gameState.hostId === currentUser.uid;
             rematchBtn.classList.toggle('hidden', !canRematch);
+            document.getElementById('btn-back-waiting').classList.toggle('hidden', gameMode !== 'mabar');
 
             showWinThen(rankedPlayers, () => { if (gameState && gameState.status === 'finished') modal.classList.remove('hidden'); });
             lucide.createIcons();
@@ -3679,10 +4351,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         document.getElementById('btn-add-bot').onclick = addBotToWaitingRoom;
         document.getElementById('waiting-players-list').addEventListener('click', (ev) => {
             const btn = ev.target.closest('[data-remove-bot]');
-            if (btn) removeBotFromWaitingRoom(btn.dataset.removeBot);
+            if (btn) { removeBotFromWaitingRoom(btn.dataset.removeBot); return; }
+            const kick = ev.target.closest('[data-kick]');
+            if (kick) kickPlayerFromRoom(kick.dataset.kick);
         });
         document.getElementById('btn-start-mabar').onclick = startMatch;
         document.getElementById('btn-rematch').onclick = startMatch;
+        document.getElementById('btn-back-waiting').onclick = goBackToWaitingRoom;
 
         document.getElementById('btn-copy-code').onclick = () => { if (roomCode) copyToClipboard(roomCode, `Kode ${roomCode} disalin!`); };
         document.getElementById('btn-copy-link').onclick = () => { if (roomCode) copyToClipboard(`${window.location.origin}${window.location.pathname}?room=${roomCode}`, "Link mabar disalin!"); };
@@ -3701,6 +4376,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const sfxOn = document.getElementById('set-sfx-on'), sfxRange = document.getElementById('set-sfx-vol');
             const voiceOn = document.getElementById('set-voice-on'), voiceRange = document.getElementById('set-voice-vol');
             const rowSfx = document.getElementById('row-sfx'), rowVoice = document.getElementById('row-voice');
+            const emoteVoiceOn = document.getElementById('set-emote-voice-on'), rowEmoteVoice = document.getElementById('row-emote-voice');
             const musicOn = document.getElementById('set-music-on'), musicRange = document.getElementById('set-music-vol');
             const rowMusic = document.getElementById('row-music');
             if (!modal || !sfxOn) return;
@@ -3712,6 +4388,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 voiceOn.checked = voiceEnabled;   voiceRange.value = Math.round(voiceVol * 100);
                 rowSfx.classList.toggle('is-off', !soundEnabled);
                 rowVoice.classList.toggle('is-off', !voiceEnabled);
+                if (emoteVoiceOn) { emoteVoiceOn.checked = emoteVoiceEnabled; rowEmoteVoice.classList.toggle('is-off', !emoteVoiceEnabled); }
             }
             function previewVoice() {   // contoh suara karakter saat slider dilepas
                 playCharacterVoice('hahaha.MP3');
@@ -3742,6 +4419,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 saveSettings();
             });
             voiceRange.addEventListener('change', previewVoice);
+            if (emoteVoiceOn) emoteVoiceOn.addEventListener('change', () => { emoteVoiceEnabled = emoteVoiceOn.checked; saveSettings(); syncUI(); refreshEmoteMenu(); });
         })();
 
         function seedAmbient() {

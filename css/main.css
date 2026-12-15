@@ -1705,15 +1705,15 @@
 
 /* PROFIL RINGKAS di panel Quick Play / Buat Room (tema perkamen) — ketuk avatar untuk ubah karakter */
 .pre-profile,.pre-profile *{box-sizing:border-box}
-.pre-profile{display:flex;align-items:center;gap:14px;padding:10px 14px;margin-bottom:16px;border:2px solid #d7c29e;border-radius:16px;background:linear-gradient(145deg,rgba(255,250,240,.9),rgba(239,225,200,.7));box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(154,107,53,.18)}
-.pre-profile-avatar{position:relative;width:56px;height:56px;flex:none;border:3px solid #e5b94e;border-radius:50%;background:#f6e6c9;display:grid;place-items:center;box-shadow:0 0 0 2px #6b3f1d,0 3px 0 #4a2a10;transition:transform .2s}
+.pre-profile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:min(100%,340px);aspect-ratio:1/1;padding:14px;margin:0 auto 16px;border:2px solid #d7c29e;border-radius:16px;background:linear-gradient(145deg,rgba(255,250,240,.9),rgba(239,225,200,.7));box-shadow:inset 0 1px 0 #fff,0 2px 0 rgba(154,107,53,.18)}
+.pre-profile-avatar{position:relative;width:56%;height:auto;aspect-ratio:1/1;flex:none;margin-bottom:6px;border:3px solid #e5b94e;border-radius:50%;background:#f6e6c9;display:grid;place-items:center;box-shadow:0 0 0 2px #6b3f1d,0 3px 0 #4a2a10;transition:transform .2s}
 .pre-profile-avatar:hover{transform:scale(1.06)}
-.pre-avatar-preview{width:46px;height:46px;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+.pre-avatar-preview{width:88%;height:88%;border-radius:50%;overflow:hidden;display:grid;place-items:center}
 .pre-avatar-preview svg{width:100%;height:100%}
-.pre-edit-badge{position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#6b3f1d;border:2px solid #e5b94e;color:#fff3c4;font-size:10px;line-height:1}
-.pre-profile-info{min-width:0;flex:1}
+.pre-edit-badge{position:absolute;right:-2px;bottom:-2px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#6b3f1d;border:2px solid #e5b94e;color:#fff3c4;font-size:13px;line-height:1}
+.pre-profile-info{min-width:0;width:100%;text-align:center}
 .pre-profile-info label{display:block;font-family:var(--md-font);font-size:10px;letter-spacing:.14em;font-weight:800;color:#6b3f1d}
-.pre-name-input{display:block;width:100%;margin-top:5px;padding:8px 12px;border-radius:10px;background:#fffaf0;border:2px solid #9a6b35;color:#3b2415;font-size:14px;font-weight:700;outline:none;user-select:text;-webkit-user-select:text;pointer-events:auto;caret-color:#6b3f1d}
+.pre-name-input{display:block;width:70%;margin:4px auto 0;text-align:center;padding:5px 10px;border-radius:9px;background:#fffaf0;border:2px solid #9a6b35;color:#3b2415;font-size:13px;font-weight:700;outline:none;user-select:text;-webkit-user-select:text;pointer-events:auto;caret-color:#6b3f1d}
 .pre-name-input::placeholder{color:#a8916f;font-weight:600}
 .pre-name-input:focus{box-shadow:0 0 0 3px rgba(154,107,53,.25)}
 
@@ -1807,17 +1807,17 @@
 :is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-close-skill-action,#modal-avatar > div > div:first-child > button):hover{transform:translateY(-2px) scale(1.06);filter:brightness(1.12)}
 
 /* tombol aksi (pil emas bergaya MULAI) */
-:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-cancel-knock,#btn-skip-gacha){
+:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-back-waiting,#btn-cancel-knock,#btn-skip-gacha){
   font-family:var(--md-font) !important;font-weight:900 !important;letter-spacing:.04em;border-radius:999px !important;
   border:3px solid var(--md-wood) !important;transition:transform .16s cubic-bezier(.2,.9,.3,1.3),filter .16s,box-shadow .16s;
   box-shadow:inset 0 0 0 2px rgba(255,243,190,.9),0 4px 0 var(--md-wood-dark),0 8px 14px rgba(0,0,0,.3) !important}
-:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-cancel-knock,#btn-skip-gacha):hover{transform:translateY(-2px);filter:brightness(1.07)}
-:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-cancel-knock,#btn-skip-gacha):active{transform:translateY(3px);box-shadow:inset 0 0 0 2px rgba(255,243,190,.9),0 1px 0 var(--md-wood-dark) !important}
+:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-back-waiting,#btn-cancel-knock,#btn-skip-gacha):hover{transform:translateY(-2px);filter:brightness(1.07)}
+:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar,#btn-41-finish-now,#btn-41-continue,#btn-confirm-knock,#btn-scoreboard-home,#btn-back-waiting,#btn-cancel-knock,#btn-skip-gacha):active{transform:translateY(3px);box-shadow:inset 0 0 0 2px rgba(255,243,190,.9),0 1px 0 var(--md-wood-dark) !important}
 :is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-rematch,#btn-save-avatar){background:linear-gradient(180deg,#fff0a8 0%,#ffd04f 45%,#f0a722 100%) !important;color:#4a2a0c !important;text-shadow:0 1px 0 rgba(255,255,255,.6)}
 :is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) #btn-41-finish-now{background:linear-gradient(180deg,#9be8b2 0%,#34bd78 50%,#1f8f55 100%) !important;color:#fff !important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
 :is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) #btn-41-continue{background:linear-gradient(180deg,#c7a2f5 0%,#8f56dc 50%,#6a33b8 100%) !important;color:#fff !important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
 :is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) #btn-confirm-knock{background:linear-gradient(180deg,#ff9a9a 0%,#e04646 50%,#b02a37 100%) !important;color:#fff !important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
-:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-scoreboard-home,#btn-cancel-knock,#btn-skip-gacha){background:linear-gradient(180deg,#fffaf0,#efe1c8) !important;color:var(--md-wood) !important;box-shadow:inset 0 0 0 2px #fff,0 4px 0 var(--md-wood-dark),0 8px 14px rgba(0,0,0,.25) !important}
+:is(#modal-scoreboard,#modal-skill-action,#modal-41-choice,#modal-knock-confirm,#modal-avatar,#modal-gacha) :is(#btn-scoreboard-home,#btn-back-waiting,#btn-cancel-knock,#btn-skip-gacha){background:linear-gradient(180deg,#fffaf0,#efe1c8) !important;color:var(--md-wood) !important;box-shadow:inset 0 0 0 2px #fff,0 4px 0 var(--md-wood-dark),0 8px 14px rgba(0,0,0,.25) !important}
 
 /* toast: papan kayu berbingkai emas */
 #toast-container > div{border:2px solid var(--md-gold) !important;border-radius:14px !important;color:#fff3d6 !important;box-shadow:inset 0 0 0 1px rgba(255,240,189,.35),0 8px 20px rgba(0,0,0,.5) !important;text-shadow:0 1px 2px rgba(0,0,0,.45)}
@@ -2408,3 +2408,37 @@
 /* Scrollbar disembunyikan agar layar tidak bergeser saat isi bertambah 1-2px (scroll tetap bisa) */
 html{scrollbar-width:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}
+
+
+/* BANNER GILIRAN DISEMBUNYIKAN (sakelar: SHOW_TURN_BANNER di js/app-module.js).
+   Hapus aturan ini atau set SHOW_TURN_BANNER = true untuk menampilkan banner lagi. */
+body.turn-banner-off #table-status-zone { display: none !important; }
+
+
+/* ===== PERISAI TRANSPARAN DI ATAS PROFIL (v1.4) =====
+   Muncul di avatar pemain yang shieldTurns > 0. Sisa 1 giliran = retak. Hilang (habis/kena skill) = pecah. */
+.patji-avatar-frame, .patji-opponent-avatar .patji-avatar-ring { position:relative; }
+.shield-veil, .shield-break { position:absolute; inset:-6px; z-index:6; pointer-events:none; }
+.shield-veil { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e0f2fe' stop-opacity='.55'/%3E%3Cstop offset='.5' stop-color='%2338bdf8' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%230ea5e9' stop-opacity='.4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M50 3 L91 15 V50 C91 75 73 91 50 98 C27 91 9 75 9 50 V15 Z' fill='url(%23g)' stroke='%23bae6fd' stroke-opacity='.95' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M50 11 L83 21 V50 C83 70 68 83 50 90' fill='none' stroke='%23fff' stroke-opacity='.4' stroke-width='1.6'/%3E%3Cpath d='M23 24 Q33 18 45 16' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center/100% 100% no-repeat; filter:drop-shadow(0 0 5px rgba(56,189,248,.65)); animation:shieldVeilIn .35s ease-out, shieldVeilGlow 2.4s ease-in-out .35s infinite; }
+.shield-veil.cracked { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e0f2fe' stop-opacity='.55'/%3E%3Cstop offset='.5' stop-color='%2338bdf8' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%230ea5e9' stop-opacity='.4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M50 3 L91 15 V50 C91 75 73 91 50 98 C27 91 9 75 9 50 V15 Z' fill='url(%23g)' stroke='%23bae6fd' stroke-opacity='.95' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M50 11 L83 21 V50 C83 70 68 83 50 90' fill='none' stroke='%23fff' stroke-opacity='.4' stroke-width='1.6'/%3E%3Cpath d='M23 24 Q33 18 45 16' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M58 5 L51 27 L63 41 L50 59 L59 73 L47 97 M51 27 L37 34 M63 41 L80 45 M50 59 L35 67' fill='none' stroke='%23fff' stroke-opacity='.95' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M58 5 L51 27 L63 41 L50 59 L59 73 L47 97' fill='none' stroke='%230c4a6e' stroke-opacity='.35' stroke-width='.8' transform='translate(1.2 1)'/%3E%3C/svg%3E"); animation:shieldVeilIn .2s ease-out, shieldVeilCrack 1.2s ease-in-out .2s infinite; }
+.shield-break .shield-veil { inset:0; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e0f2fe' stop-opacity='.55'/%3E%3Cstop offset='.5' stop-color='%2338bdf8' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%230ea5e9' stop-opacity='.4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M50 3 L91 15 V50 C91 75 73 91 50 98 C27 91 9 75 9 50 V15 Z' fill='url(%23g)' stroke='%23bae6fd' stroke-opacity='.95' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M50 11 L83 21 V50 C83 70 68 83 50 90' fill='none' stroke='%23fff' stroke-opacity='.4' stroke-width='1.6'/%3E%3Cpath d='M23 24 Q33 18 45 16' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M58 5 L51 27 L63 41 L50 59 L59 73 L47 97 M51 27 L37 34 M63 41 L80 45 M50 59 L35 67' fill='none' stroke='%23fff' stroke-opacity='.95' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M58 5 L51 27 L63 41 L50 59 L59 73 L47 97' fill='none' stroke='%230c4a6e' stroke-opacity='.35' stroke-width='.8' transform='translate(1.2 1)'/%3E%3C/svg%3E"); animation:shieldBreakFade .55s ease-out var(--el,0ms) forwards; }
+.shield-break i { position:absolute; left:50%; top:50%; width:15px; height:15px; margin:-7px 0 0 -7px; background:linear-gradient(135deg,#e0f2fe,#38bdf8); clip-path:polygon(50% 0,100% 100%,0 100%); opacity:0; animation:shieldShard .65s ease-out var(--el,0ms) forwards; }
+@keyframes shieldVeilIn { from { opacity:0; transform:scale(1.35); } to { opacity:1; transform:scale(1); } }
+@keyframes shieldVeilGlow { 0%,100% { opacity:.82; } 50% { opacity:1; } }
+@keyframes shieldVeilCrack { 0%,100% { opacity:.7; } 50% { opacity:1; } }
+@keyframes shieldBreakFade { 0% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(1.3); } }
+@keyframes shieldShard { 0% { opacity:1; transform:translate(0,0) rotate(0) scale(1); } 100% { opacity:0; transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.3); } }
+
+/* ===== SKILL CERMIN AKTIF: outline merah di pinggir kartu + tombol AKTIF merah ===== */
+.pskill-card.has-art.mirror-on::after {
+    display:block !important; content:''; position:absolute; inset:0; z-index:5; pointer-events:none;
+    border:3px solid #ef4444; border-radius:10px;
+    box-shadow: inset 0 0 10px rgba(239,68,68,.85), 0 0 12px rgba(239,68,68,.9);
+    animation: mirrorPulse 1.6s ease-in-out infinite;
+}
+.pskill-btn.pskill-btn-on, .pskill-btn.pskill-btn-on:disabled {
+    background:linear-gradient(#ef4444,#b91c1c) !important; color:#fff !important; border-color:#fecaca !important;
+    box-shadow:0 0 10px rgba(239,68,68,.7) !important; cursor:default; opacity:1 !important;
+}
+@keyframes mirrorPulse { 0%,100% { opacity:.75; } 50% { opacity:1; } }
+

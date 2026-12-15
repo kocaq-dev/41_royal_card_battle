@@ -49,5 +49,43 @@
 /* ---------- Emote dalam permainan ---------- */
 #emote-box{position:fixed;right:8px;bottom:calc(38% + env(safe-area-inset-bottom,0px));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #emote-box button{width:44px;height:44px;border-radius:50%;font-size:22px;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d;cursor:pointer}
-#emote-menu{display:grid;grid-template-columns:repeat(4,44px);gap:6px;padding:8px;border-radius:14px;background:#2a1b4aee;border:2px solid #c99b52}
+#emote-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;border-radius:14px;background:#2a1b4aee;border:2px solid #c99b52;width:min(264px,70vw)}
 #emote-menu[hidden]{display:none}
+
+/* Menu emote = quick chat (ikon + kalimat) */
+#emote-box #emote-menu button{width:auto;height:auto;min-height:38px;border-radius:12px;padding:4px 8px;display:flex;align-items:center;gap:6px;text-align:left;font-size:12px;font-weight:700;line-height:1.15;color:#3b2410}
+#emote-box #emote-menu button .em-ico{font-size:20px;line-height:1;flex:none}
+#emote-box #emote-menu button.em-toggle{background:#e9dcf7;border-color:#9b7ad0}
+#emote-box #emote-menu button.em-wide{grid-column:1/-1}
+#emote-box #emote-menu button[hidden]{display:none}
+
+/* Bubble emote: menempel di dekat avatar pengirim */
+#emote-layer{position:fixed;inset:0;z-index:62;pointer-events:none}
+.emote-bubble{position:fixed;left:0;top:0;max-width:min(230px,88vw);display:flex;align-items:center;gap:7px;padding:6px 10px 6px 8px;border-radius:16px;background:#fff7e0;color:#3b2410;border:2px solid #c99b52;box-shadow:0 3px 0 #6b3f1d,0 8px 18px rgba(0,0,0,.4);visibility:hidden;animation:ebIn .22s cubic-bezier(.3,1.5,.5,1) both}
+.emote-bubble::after{content:"";position:absolute;left:var(--tail-x,50%);bottom:-8px;width:12px;height:12px;background:#fff7e0;border-right:2px solid #c99b52;border-bottom:2px solid #c99b52;transform:translateX(-50%) rotate(45deg)}
+.emote-bubble.is-below::after{bottom:auto;top:-8px;transform:translateX(-50%) rotate(225deg)}
+.emote-bubble .eb-icon{font-size:24px;line-height:1;flex:none}
+.emote-bubble .eb-body{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.emote-bubble .eb-name{font-size:10px;font-weight:800;color:#6d3fb8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emote-bubble .eb-text{font-size:13px;font-weight:700}
+.emote-bubble .eb-spk{font-size:14px;opacity:.5;flex:none}
+.emote-bubble.is-speaking .eb-spk{opacity:1;animation:ebSpeak .5s ease-in-out infinite alternate}
+.emote-bubble .eb-mute{pointer-events:auto;flex:none;width:26px;height:26px;padding:0;border-radius:50%;border:1px solid #c99b52;background:#f3e2bd;font-size:12px;line-height:1;cursor:pointer}
+.emote-bubble.is-leaving{animation:ebOut .35s ease-in both}
+@keyframes ebIn{from{opacity:0;transform:translateY(6px) scale(.7)}to{opacity:1;transform:none}}
+@keyframes ebOut{to{opacity:0;transform:translateY(-6px) scale(.92)}}
+@keyframes ebSpeak{to{transform:scale(1.25)}}
+
+/* Alarm timer (sisa <= 5 detik): ikon jam bergetar + tepi layar berkedip merah untuk pemain yang sedang giliran */
+.turn-timer.danger svg{display:none !important}
+.turn-timer.danger b::before{content:"⏰";display:inline-block;margin-right:3px;animation:alarmShake .35s linear infinite}
+#alarm-vignette{position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 26px rgba(255,35,65,.6)}
+body.timer-alarm #alarm-vignette{animation:alarmPulse .5s ease-in-out infinite alternate}
+@keyframes alarmPulse{from{opacity:.2}to{opacity:1}}
+@keyframes alarmShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-16deg)}75%{transform:rotate(16deg)}}
+@media (prefers-reduced-motion:reduce){
+  .emote-bubble,.emote-bubble.is-leaving{animation:none}
+  .emote-bubble.is-speaking .eb-spk{animation:none}
+  body.timer-alarm #alarm-vignette{animation:none;opacity:.7}
+  .turn-timer.danger b::before{animation:none}
+}
