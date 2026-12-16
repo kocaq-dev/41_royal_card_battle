@@ -1,0 +1,30 @@
+// USULAN aturan Firestore. BELUM diuji dengan Firebase Emulator dan BUKAN pengganti aturan yang sekarang aktif di Console.
+// Bandingkan dulu dengan aturan yang berlaku di proyekmu (Firebase Console > Firestore > Rules), uji di Emulator, baru terapkan.
+//
+// Keterbatasan (lihat SECURITY.md): kartu semua pemain disimpan di SATU dokumen room, jadi aturan ini tidak bisa
+// menyembunyikan tangan lawan dari pemain lain. Aturan di bawah hanya menutup akses yang jelas tidak perlu.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /remi41_rooms/{code} {
+      allow read: if request.auth != null;
+
+      // Hanya pembuat room yang boleh membuatnya sebagai host; kode room pendek, field wajib ada.
+      allow create: if request.auth != null
+                    && request.resource.data.hostId == request.auth.uid
+                    && code.size() >= 4 && code.size() <= 8
+                    && request.resource.data.keys().hasAll(['players', 'status', 'hostId'])
+                    && request.resource.data.players.size() <= 8;
+
+      // Bentuk dokumen tetap valid. (Rules tidak bisa memeriksa logika permainan / keanggotaan dari daftar `players`;
+      // untuk itu tambahkan field `memberIds` atau pindahkan logika ke Cloud Functions.)
+      allow update: if request.auth != null
+                    && request.resource.data.status in ['waiting', 'playing', 'finished']
+                    && request.resource.data.hostId is string
+                    && request.resource.data.players.size() <= 8;
+
+      allow delete: if request.auth != null;
+    }
+    match /{document=**} { allow read, write: if false; }   // koleksi lain ditutup
+  }
+}

@@ -4,17 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>41 Card Battle — Reimagined</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts: Inter & Playfair Display -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;800;900&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Icons (v0.468.0, file lokal: tidak bergantung CDN & tidak berubah diam-diam seperti @latest) -->
+    <script src="js/lucide.min.js"></script>
+    <script>window.lucide = window.lucide || { createIcons() {} };</script>
 
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/avatar.css">
     <link rel="stylesheet" href="vfx/vfx.css">
+    <!-- Tailwind hasil build statis (css/tailwind.css). Dimuat PALING AKHIR supaya urutan prioritasnya sama seperti saat memakai CDN. Build ulang: lihat tools/build-tailwind.md -->
+    <link rel="stylesheet" href="css/tailwind.css">
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -763,6 +764,20 @@
                         <b>Suara Emote</b>
                     </div>
                     <label class="set-switch"><input type="checkbox" id="set-emote-voice-on" checked><span class="set-track"></span></label>
+                </div>
+            </div>
+
+            <div class="settings-row" id="row-bot-speed">
+                <div class="settings-row-top">
+                    <i data-lucide="bot" class="settings-ico"></i>
+                    <div class="settings-label">
+                        <b>Kecepatan Bot</b>
+                    </div>
+                    <select id="set-bot-speed" class="set-select" aria-label="Kecepatan berpikir bot">
+                        <option value="cepat">Cepat</option>
+                        <option value="normal" selected>Normal</option>
+                        <option value="santai">Santai</option>
+                    </select>
                 </div>
             </div>
 

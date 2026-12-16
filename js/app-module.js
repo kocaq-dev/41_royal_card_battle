@@ -1,6 +1,6 @@
 // =========================================================
 // app-module.js — Waiting Room Update
-// v2.0 - 3 skill baru: Pemulung (common), Tukar Kursi (rare), Cermin (epic, tombol AKTIF + outline merah). Peluang As dibagi ulang; bot ikut memakai
+// v2.0 - 3 skill baru: Pemulung (rare, hanya dari As), Tukar Kursi (common), Cermin (common, tombol AKTIF + outline merah). Peluang As dibagi ulang; bot ikut memakai
 // v1.9 - Frame efek gacha disembunyikan sampai siap (mencegah kilatan layar hijau polos sesaat)
 // v1.8 - Audit jumlah kartu (window.__handLog + peringatan di Console) untuk melacak bug "kartu jadi 3" setelah skill
 // v1.7 - Perisai aktif 3 giliran (sebelumnya 2); lama perisai diatur lewat SHIELD_DURATION
@@ -17,9 +17,21 @@
 //  + Host bisa tambah/hapus bot saat ronde selesai (bot masuk antrean)
 //  + Tamu keluar / host keluar ditangani (host pindah ke pemain lain, room tidak terhapus kalau masih ada tamu)
 // =========================================================
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+// Firebase dimuat dinamis (bukan import statis): kalau CDN gagal / offline / lambat, modul ini tetap jalan dan game masuk mode Solo.
+let initializeApp, getAuth, signInAnonymously, getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, runTransaction;
+let firebaseLoadError = null;
+try {
+    const FB = 'https://www.gstatic.com/firebasejs/11.6.1/';
+    const load = Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('Firebase terlalu lama dimuat (8 dtk)')), 8000));
+    const [fbApp, fbAuth, fbStore] = await Promise.race([load, timeout]);
+    ({ initializeApp } = fbApp);
+    ({ getAuth, signInAnonymously } = fbAuth);
+    ({ getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove, runTransaction } = fbStore);
+} catch (err) {
+    firebaseLoadError = err;
+    console.warn('Firebase gagal dimuat, hanya mode Solo yang tersedia:', err);
+}
 
         // =========================================================
         // 1. FIREBASE SETUP
@@ -42,6 +54,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         async function initFirebase() {
             const statusEl = document.getElementById('connection-status');
             try {
+                if (firebaseLoadError) throw firebaseLoadError;
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
@@ -71,6 +84,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const SETTINGS_KEY = 'card41_settings_v1';
         let soundEnabled = true, sfxVol = 1;
         let voiceEnabled = true, voiceVol = 1;
+        let botSpeed = 'normal';   // kecepatan "berpikir" bot: cepat | normal | santai
         let emoteVoiceEnabled = true;   // Suara Emote (terpisah dari Suara Karakter milik skill)
         let musicEnabled = true, musicVol = 0.6;
         try {
@@ -79,6 +93,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if (typeof saved.sfxOn === 'boolean') soundEnabled = saved.sfxOn;
                 if (typeof saved.voiceOn === 'boolean') voiceEnabled = saved.voiceOn;
                 if (typeof saved.emoteVoiceOn === 'boolean') emoteVoiceEnabled = saved.emoteVoiceOn;
+                if (['cepat', 'normal', 'santai'].includes(saved.botSpeed)) botSpeed = saved.botSpeed;
                 if (typeof saved.musicOn === 'boolean') musicEnabled = saved.musicOn;
                 if (Number.isFinite(saved.musicVol)) musicVol = Math.min(1, Math.max(0, saved.musicVol));
                 if (Number.isFinite(saved.sfxVol)) sfxVol = Math.min(1, Math.max(0, saved.sfxVol));
@@ -86,7 +101,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
         } catch (e) {}
         function saveSettings() {
-            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol, emoteVoiceOn: emoteVoiceEnabled, musicOn: musicEnabled, musicVol })); } catch (e) {}
+            try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ sfxOn: soundEnabled, sfxVol, voiceOn: voiceEnabled, voiceVol, emoteVoiceOn: emoteVoiceEnabled, botSpeed, musicOn: musicEnabled, musicVol })); } catch (e) {}
         }
         // ---- Musik latar (loop tanpa jeda lewat Web Audio) ----
         const MUSIC_URL = 'assets/sfx/bgm-festival.mp3';
@@ -206,7 +221,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             senang: { icon: '🤩', name: 'Senang', text: 'Ara ara~', eyes: 20, anim: 5, voice: 'ara ara.MP3' },
             // Quick chat tanpa suara & tanpa ubah wajah
             cepat: { icon: '⏰', name: 'Cepetan', text: 'Cepetan dong!' },
-            gg: { icon: '👏', name: 'GG', text: 'GG!' }
+            gg: { icon: '👏', name: 'GG', text: 'GG!' },
+            // Dipakai bot saat "berpikir" (tidak muncul di menu pemain)
+            mikir: { icon: '🤔', name: 'Mikir', text: 'Hmm…', eyes: 7, anim: 3, hidden: true, life: 4500 }
         };
         const EMOTE_MS = 3000, EMOTE_COOLDOWN = 5000;   // lama ekspresi di avatar & jeda kirim emote
         const EMOTE_VOICE_COOLDOWN = 10000;             // jeda SUARA emote per pengirim (anti-spam)
@@ -221,7 +238,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
         function emoteAvatar(uid, avatar) {
             const e = EMOTES[activeEmotes[uid]];
-            return (e && e.eyes != null) ? { ...window.PatjiAvatar.normalize(avatar), eyes: e.eyes, anim: e.anim } : avatar;
+            if (!(e && e.eyes != null)) return avatar;
+            const base = window.PatjiAvatar.normalize(avatar);
+            return { ...base, eyes: e.eyes, anim: e.anim != null ? e.anim : base.anim };
         }
         // ---- Perisai transparan di atas profil ----
         // Lama perisai aktif (jumlah giliran pemiliknya). Ubah angka ini kalau mau lebih lama / lebih singkat.
@@ -325,8 +344,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
             emoteLayer().append(el);
             const b = emoteBubbles[uid] = { el };
-            b.timer = setTimeout(() => el.classList.add('is-leaving'), EMOTE_MS + 200);
-            b.timer2 = setTimeout(() => removeEmoteBubble(uid), EMOTE_MS + 550);
+            const life = e.life || EMOTE_MS;
+            b.timer = setTimeout(() => el.classList.add('is-leaving'), life + 200);
+            b.timer2 = setTimeout(() => removeEmoteBubble(uid), life + 550);
             placeEmoteBubble(uid);
             if (!emoteBubbleRaf) emoteBubbleRaf = requestAnimationFrame(tickEmoteBubbles);
             return el;
@@ -363,7 +383,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 a.addEventListener('ended', stop, { once: true });
                 a.addEventListener('pause', stop, { once: true });
             }
-            emoteTimers[uid] = setTimeout(() => { delete activeEmotes[uid]; paintEmote(uid); }, EMOTE_MS);
+            emoteTimers[uid] = setTimeout(() => { delete activeEmotes[uid]; paintEmote(uid); }, e.life || EMOTE_MS);
+        }
+        function clearEmote(uid) {   // hapus emote/bubble yang sedang tampil (mis. "mikir" milik bot saat ia mulai bergerak)
+            clearTimeout(emoteTimers[uid]); delete activeEmotes[uid]; paintEmote(uid); removeEmoteBubble(uid);
         }
         // Emote lama saat baru bergabung hanya dicatat, tidak diputar ulang
         function receiveEmotes(map) {
@@ -418,7 +441,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html;
                 b.title = label; b.setAttribute('aria-label', label); b.onclick = () => fn(b); return b;
             };
-            Object.entries(EMOTES).forEach(([id, e]) => menu.append(make('em-item', `<span class="em-ico">${e.icon}</span><span class="em-txt">${escapeHTML(e.text)}</span>`, e.name, () => { menu.hidden = true; sendEmote(id); })));
+            Object.entries(EMOTES).filter(([, e]) => !e.hidden).forEach(([id, e]) => menu.append(make('em-item', `<span class="em-ico">${e.icon}</span><span class="em-txt">${escapeHTML(e.text)}</span>`, e.name, () => { menu.hidden = true; sendEmote(id); })));
             emoteBtnHide = make('em-toggle', '', '', () => {
                 emoteMuted = !emoteMuted;
                 try { localStorage.setItem('patji_emote_muted', emoteMuted ? '1' : '0'); } catch (e) {}
@@ -581,8 +604,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 accent: '#7dd3fc',
                 rankOrder: 3,
                 name: 'Pemulung',
-                rarity: 'common',
-                rarityLabel: 'Common • Aman',
+                rarity: 'rare',
+                rarityLabel: 'Rare • Aman',
                 icon: 'trash-2',
                 colorClass: 'skill-common',
                 badgeColor: 'text-sky-300',
@@ -594,8 +617,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 accent: '#93c5fd',
                 rankOrder: 5,
                 name: 'Tukar Kursi',
-                rarity: 'rare',
-                rarityLabel: 'Rare • Strategi',
+                rarity: 'common',
+                rarityLabel: 'Common • Strategi',
                 icon: 'armchair',
                 colorClass: 'skill-rare',
                 badgeColor: 'text-blue-300',
@@ -607,8 +630,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 accent: '#d8b4fe',
                 rankOrder: 6,
                 name: 'Cermin',
-                rarity: 'epic',
-                rarityLabel: 'Epic • Pasif',
+                rarity: 'common',
+                rarityLabel: 'Common • Pasif',
                 icon: 'flip-horizontal-2',
                 colorClass: 'skill-epic',
                 badgeColor: 'text-purple-300',
@@ -950,6 +973,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         let gameMode = 'solo';
         let roomCode = null;
         let unsubscribeRoom = null;
+        let gameStateRev = 0;   // versi dokumen room yang terakhir diterima klien ini (dipakai untuk menolak tulisan basi)
         let gameState = null;
         let selectedCardIndex = null;
         let botTimer = null;
@@ -1056,6 +1080,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         }
         function getRoomDocRef(code) { return doc(db, 'remi41_rooms', code); }
 
+        // Ubah dokumen room secara ATOMIK terhadap data terbaru di server (bukan salinan lokal yang bisa basi).
+        // fn(dataTerbaru) -> patch (objek field) | null (tidak ada yang ditulis) | throw new RoomReject('pesan') untuk menolak.
+        // Patch yang menyentuh `players` otomatis menaikkan `rev`, sehingga aksi giliran yang sedang "di jalan" ditolak.
+        class RoomReject extends Error {}
+        async function mutateRoom(code, fn) {
+            const ref = getRoomDocRef(code);
+            try {
+                return await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(ref);
+                    if (!snap.exists()) throw new RoomReject('Room tidak ditemukan.');
+                    const data = snap.data();
+                    const patch = fn(data);
+                    if (!patch) return { ok: true, wrote: false };
+                    if (patch.players) patch.rev = (data.rev || 0) + 1;
+                    tx.update(ref, { ...patch, updatedAt: Date.now() });
+                    return { ok: true, wrote: true };
+                });
+            } catch (err) {
+                if (err instanceof RoomReject) return { ok: false, reason: err.message };
+                throw err;
+            }
+        }
+
         async function createMabarRoom() {
             if (!isFirebaseReady || !currentUser) {
                 showToast("Server mabar offline. Silakan gunakan Main Solo vs Bot AI.", "error");
@@ -1128,21 +1175,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
                 if ((data.kickedIds || []).includes(currentUser.uid)) { showToast("Kamu dikeluarkan host dari room ini.", "error"); return; }
 
-                const existingIdx = data.players.findIndex(p => p.id === currentUser.uid);
-                const guests = data.lobbyGuests || [];
-                const alreadyGuest = guests.some(p => p.id === currentUser.uid);
-                if (existingIdx === -1 && !alreadyGuest) {
-                    const newPlayer = { id: currentUser.uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false };
-                    if (data.status === 'waiting') {
-                        if (data.players.length >= maxP) { showToast(`Room penuh (maksimal ${maxP} pemain)!`, "error"); return; }
-                        await updateDoc(docRef, { players: [...data.players, newPlayer], updatedAt: Date.now() });
-                    } else {
-                        // Game sedang berjalan / baru selesai: masuk waiting room sebagai tamu (antre ronde berikutnya)
-                        if (guests.length >= maxP) { showToast(`Antrean room penuh (maksimal ${maxP} orang)!`, "error"); return; }
-                        await updateDoc(docRef, { lobbyGuests: [...guests, newPlayer], updatedAt: Date.now() });
-                        showToast("Permainan sedang berjalan. Kamu masuk waiting room & ikut ronde berikutnya.", "info");
+                const uid = currentUser.uid;
+                const existingIdx = data.players.findIndex(p => p.id === uid);   // dipakai di bawah untuk kembali ke meja kalau sudah jadi pemain
+                const newPlayer = { id: uid, name, avatar: myAvatar, isBot: false, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false };
+                let joinedAsGuest = false;
+                // Keputusan diambil dari data TERBARU di server di dalam transaksi (2 orang join bersamaan tidak saling menimpa)
+                const joined = await mutateRoom(code, d => {
+                    const mx = d.maxPlayers || 4, gs = d.lobbyGuests || [];
+                    if ((d.kickedIds || []).includes(uid)) throw new RoomReject('Kamu dikeluarkan host dari room ini.');
+                    if (d.players.some(p => p.id === uid) || gs.some(p => p.id === uid)) return null;   // sudah terdaftar
+                    if (d.status === 'waiting') {
+                        if (d.players.length >= mx) throw new RoomReject(`Room penuh (maksimal ${mx} pemain)!`);
+                        return { players: [...d.players, newPlayer] };
                     }
-                }
+                    // Game sedang berjalan / baru selesai: masuk waiting room sebagai tamu (antre ronde berikutnya)
+                    if (gs.length >= mx) throw new RoomReject(`Antrean room penuh (maksimal ${mx} orang)!`);
+                    joinedAsGuest = true;
+                    return { lobbyGuests: [...gs, newPlayer] };
+                });
+                if (!joined.ok) { showToast(joined.reason, 'error'); return; }
+                if (joinedAsGuest) showToast("Permainan sedang berjalan. Kamu masuk waiting room & ikut ronde berikutnya.", "info");
 
                 roomCode = code;
                 gameMode = 'mabar';
@@ -1173,8 +1225,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
         function subscribeToRoom(code) {
             if (unsubscribeRoom) unsubscribeRoom();
+            startHostWatch();
             lastKnownPlayerIds = [];
-            seenEmotes = null; lastRoomSig = '';
+            seenEmotes = null; lastRoomSig = ''; gameStateRev = 0;
             mutedEmoteUids.clear(); refreshEmoteMenu();
 
             unsubscribeRoom = onSnapshot(getRoomDocRef(code), (snap) => {
@@ -1187,6 +1240,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 }
 
                 const prevDir = gameState ? gameState.direction : 1;
+                const prevHostId = gameState ? gameState.hostId : null;
                 const prevStatus = gameState ? gameState.status : '';
                 const prevEventNotice = gameState ? gameState.lastEventNotice : '';
                 const { emotes, ...roomRest } = snap.data();
@@ -1195,6 +1249,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 lastRoomSig = roomSig;
                 if (onlyEmote) return;
                 gameState = snap.data();
+                gameStateRev = gameState.rev || 0;
+                if (prevHostId && gameState.hostId !== prevHostId && gameState.hostId === currentUser.uid) {
+                    autoTimeoutTriggeredForKey = '';   // host baru harus bisa menjalankan timeout otomatis untuk giliran yang sedang macet
+                    showToast('Kamu sekarang menjadi host.', 'info');
+                }
+                if (gameState.status === 'playing') {   // diagnosis: di luar giliran, tiap pemain harus tepat memegang 4 kartu
+                    const act = gameState.turnPhase === 'discard' ? gameState.turnIndex : -1;
+                    const odd = (gameState.players || []).filter((p, i) => (p.hand || []).length !== (i === act ? 5 : 4));
+                    if (odd.length) console.warn('[sync] Jumlah kartu tidak wajar:', odd.map(p => `${p.name}:${(p.hand || []).length}`).join(' '), '| rev', gameStateRev, '| giliran', gameState.turnCount);
+                }
                 if ((prevStatus === 'waiting' || prevStatus === 'finished') && gameState.status === 'playing') playMatchStartVoice();
 
                 // Pastikan user sendiri masih ada di daftar pemain room (mencegah ghost state)
@@ -1237,6 +1301,34 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                     handleBotAutomationIfHost();
                 }
             });
+        }
+
+        // ---- Host migration: kalau host hilang (tab ditutup / HP tidur), pemain lain mengambil alih ----
+        // Host-lah yang menggerakkan bot & timeout otomatis. Tanda host mati: deadline giliran sudah lewat cukup lama tapi
+        // tidak ada yang menggerakkan giliran. Penerus = manusia lain sesuai urutan kursi; penerus ke-k menunggu (6 + 4k) detik.
+        let hostWatchTimer = null, claimingHost = false;
+        function startHostWatch() { stopHostWatch(); hostWatchTimer = setInterval(checkHostStall, 2000); }
+        function stopHostWatch() { if (hostWatchTimer) { clearInterval(hostWatchTimer); hostWatchTimer = null; } }
+        async function checkHostStall() {
+            if (claimingHost || gameMode !== 'mabar' || !gameState || gameState.status !== 'playing' || isLeavingVoluntarily || !currentUser) return;
+            if (document.hidden || gameState.hostId === currentUser.uid || !gameState.turnDeadline) return;   // tab tersembunyi: timer browser ditahan, jangan sok jadi host
+            const me = gameState.players.find(p => p.id === currentUser.uid && !p.isBot);
+            if (!me) return;
+            const observedHost = gameState.hostId;
+            const hostIsActive = (gameState.players[gameState.turnIndex] || {}).id === observedHost;
+            const baseWait = hostIsActive ? 14000 : 6000;   // host sedang membuka modal skill di gilirannya sendiri? beri waktu lebih
+            const rank = gameState.players.filter(p => !p.isBot && p.id !== observedHost).findIndex(p => p.id === currentUser.uid);
+            const needed = baseWait + rank * 4000;
+            if (rank < 0 || Date.now() - gameState.turnDeadline < needed) return;
+            claimingHost = true;
+            try {
+                // Putuskan ulang dari data TERBARU: kalau giliran sudah jalan lagi / host sudah diganti orang lain, batalkan.
+                await mutateRoom(roomCode, d => {
+                    if (d.status !== 'playing' || d.hostId !== observedHost || Date.now() - (d.turnDeadline || 0) < needed) return null;
+                    return { hostId: currentUser.uid, lastEventNotice: `${me.name} menjadi host (host sebelumnya tidak merespons).` };
+                });
+            } catch (err) { console.warn('Gagal mengambil alih host:', err); }
+            finally { claimingHost = false; }
         }
 
         function resetForRematch() {
@@ -1356,10 +1448,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 isBot: true, hand: [], discardPile: [], skills: [], shieldTurns: 0, riskBonus: false
             };
             // Status waiting: bot langsung dapat kursi. Setelah game selesai: bot masuk antrean ronde berikutnya.
-            const patch = gameState.status === 'waiting'
-                ? { players: [...gameState.players, newBot] }
-                : { lobbyGuests: [...guests, newBot] };
-            await updateDoc(getRoomDocRef(roomCode), { ...patch, updatedAt: Date.now() });
+            const res = await mutateRoom(roomCode, d => {
+                const g = d.lobbyGuests || [];
+                if (d.status === 'playing') throw new RoomReject('Game sedang berjalan.');
+                if (d.players.length + g.length >= (d.maxPlayers || 4)) throw new RoomReject('Room sudah penuh.');
+                return d.status === 'waiting' ? { players: [...d.players, newBot] } : { lobbyGuests: [...g, newBot] };
+            });
+            if (!res.ok) showToast(res.reason, 'error');
         }
 
         async function removeBotFromWaitingRoom(botId) {
@@ -1369,11 +1464,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const inGuests = guests.find(p => p.id === botId);
             const target = inPlayers || inGuests;
             if (!target || !target.isBot) return;   // hanya bot yang boleh dihapus
-            const patch = inPlayers
-                ? { players: gameState.players.filter(p => p.id !== botId) }
-                : { lobbyGuests: guests.filter(p => p.id !== botId) };
             try {
-                await updateDoc(getRoomDocRef(roomCode), { ...patch, updatedAt: Date.now() });
+                await mutateRoom(roomCode, d => {
+                    if (d.status === 'playing') throw new RoomReject('Game sedang berjalan.');
+                    return (d.players || []).some(p => p.id === botId)
+                        ? { players: d.players.filter(p => p.id !== botId) }
+                        : { lobbyGuests: (d.lobbyGuests || []).filter(p => p.id !== botId) };
+                });
             } catch (err) {
                 showToast("Gagal menghapus bot.", "error");
             }
@@ -1387,14 +1484,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const target = gameState.players.find(p => p.id === targetId) || guests.find(p => p.id === targetId);
             if (!target || target.isBot) return;
             try {
-                await updateDoc(getRoomDocRef(roomCode), {
-                    players: gameState.players.filter(p => p.id !== targetId),
-                    lobbyGuests: guests.filter(p => p.id !== targetId),
-                    waitingIds: arrayRemove(targetId),
-                    kickedIds: arrayUnion(targetId),
-                    lastEventNotice: `${target.name} dikeluarkan oleh host.`,
-                    updatedAt: Date.now()
+                const res = await mutateRoom(roomCode, d => {
+                    if (d.status === 'playing') throw new RoomReject('Tidak bisa mengeluarkan pemain saat game berjalan.');
+                    return {
+                        players: d.players.filter(p => p.id !== targetId),
+                        lobbyGuests: (d.lobbyGuests || []).filter(p => p.id !== targetId),
+                        waitingIds: arrayRemove(targetId),
+                        kickedIds: arrayUnion(targetId),
+                        lastEventNotice: `${target.name} dikeluarkan oleh host.`
+                    };
                 });
+                if (!res.ok) showToast(res.reason, 'error');
             } catch (err) {
                 showToast("Gagal mengeluarkan pemain.", "error");
             }
@@ -1471,7 +1571,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             document.getElementById('modal-scoreboard').classList.add('hidden');
 
             if (gameMode === 'mabar') {
-                await updateDoc(getRoomDocRef(roomCode), nextState);
+                // Mulai hanya kalau roster yang dilihat host masih yang terbaru & ronde belum berjalan
+                // (mencegah dobel-klik / ada yang join-keluar tepat saat host menekan Mulai).
+                const ref = getRoomDocRef(roomCode);
+                const started = await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(ref);
+                    if (!snap.exists()) return false;
+                    const d = snap.data();
+                    if (d.status === 'playing' || (d.rev || 0) !== gameStateRev) return false;
+                    tx.update(ref, { ...nextState, rev: (d.rev || 0) + 1 });
+                    return true;
+                });
+                if (!started) { showToast('Daftar pemain baru saja berubah. Cek lagi lalu tekan Mulai.', 'info'); return; }
             } else {
                 gameState = nextState;
                 playMatchStartVoice();
@@ -1523,7 +1634,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         function cleanupLocalStateToLobby() {
             if (window.SFX) SFX.stopAll();
             if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
-            if (botTimer) clearTimeout(botTimer);
+            stopHostWatch();
+            cancelBotTimer();
             stopTurnCountdown();
             gameState = null;
             roomCode = null;
@@ -1548,7 +1660,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (activeMode === 'mabar' && activeCode && isFirebaseReady && uid) {
                 try {
                     const docRef = getRoomDocRef(activeCode);
-                    const snap = await getDoc(docRef);
+                    await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(docRef);
 
                     if (snap.exists()) {
                         const data = snap.data();
@@ -1559,7 +1672,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
                         if (leavingIdx === -1 && leavingGuest) {
                             // Tamu waiting room keluar: cukup hapus dari antrean
-                            await updateDoc(docRef, {
+                            tx.update(docRef, {
                                 lobbyGuests: guestList.filter(p => p.id !== uid),
                                 updatedAt: Date.now()
                             });
@@ -1571,11 +1684,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
                             if (humanPlayersLeft.length === 0 && humanGuests.length === 0) {
                                 // Tidak ada manusia tersisa (pemain maupun tamu): hapus room dari database
-                                await deleteDoc(docRef);
+                                tx.delete(docRef);
                             } else if (humanPlayersLeft.length === 0) {
                                 // Pemain habis tapi masih ada tamu: tamu jadi pemain dan room kembali ke waiting
-                                await updateDoc(docRef, {
-                                    players: guestList,
+                                tx.update(docRef, {
+                                    players: guestList, rev: (data.rev || 0) + 1,
                                     lobbyGuests: [],
                                     waitingIds: [],
                                     hostId: humanGuests[0].id,
@@ -1591,8 +1704,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                 const noticeText = `${leavingPlayer.name} keluar dari permainan.`;
 
                                 if (data.status === 'waiting') {
-                                    await updateDoc(docRef, {
-                                        players: remainingPlayers,
+                                    tx.update(docRef, {
+                                        players: remainingPlayers, rev: (data.rev || 0) + 1,
                                         hostId: nextHostId,
                                         waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                         lastEventNotice: noticeText,
@@ -1622,8 +1735,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
                                     // Jika tersisa hanya 1 pemain total di meja, otomatis akhiri game sebagai pemenang
                                     if (remainingPlayers.length < 2) {
-                                        await updateDoc(docRef, {
-                                            players: remainingPlayers,
+                                        tx.update(docRef, {
+                                            players: remainingPlayers, rev: (data.rev || 0) + 1,
                                             hostId: nextHostId,
                                         waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                             deck: updatedDeck,
@@ -1636,8 +1749,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                                         });
                                     } else {
                                         const turnLimitMs = remainingPlayers.length > 4 ? 20000 : 30000;
-                                        await updateDoc(docRef, {
-                                            players: remainingPlayers,
+                                        tx.update(docRef, {
+                                            players: remainingPlayers, rev: (data.rev || 0) + 1,
                                             hostId: nextHostId,
                                         waitingIds: (data.waitingIds || []).filter(id => id !== uid),
                                             deck: updatedDeck,
@@ -1653,6 +1766,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                             }
                         }
                     }
+                    });
                 } catch (err) {
                     console.warn("Gagal sinkronisasi keluar room:", err);
                 }
@@ -1698,7 +1812,37 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 if (pendingEvt.type === 'use' ? after < before : after > before) { newState = { ...newState, lastEvent: pendingEvt }; pendingEvt = null; }
             }
             if (gameMode === 'mabar') {
-                await updateDoc(getRoomDocRef(roomCode), { ...newState, updatedAt: Date.now() });
+                const ref = getRoomDocRef(roomCode);
+                // Tulisan yang mengubah `players` selama permainan berjalan hanya diterima kalau klien ini memegang versi
+                // terbaru dokumen. Tanpa ini, 2 aksi yang berdekatan (mis. timeout otomatis + aksi manual, atau modal skill
+                // yang masih terbuka) saling menimpa tangan pemain: kartu hilang / dobel / jumlah kartu tidak 4.
+                if (newState.players && gameState && gameState.status === 'playing') {
+                    const baseRev = gameStateRev;
+                    let accepted = false;
+                    try {
+                        accepted = await runTransaction(db, async (tx) => {
+                            const snap = await tx.get(ref);
+                            if (!snap.exists()) return false;
+                            if ((snap.data().rev || 0) !== baseRev) return false;   // ada tulisan lain yang masuk lebih dulu
+                            tx.update(ref, { ...newState, rev: baseRev + 1, updatedAt: Date.now() });
+                            return true;
+                        });
+                    } catch (err) {
+                        console.warn('Gagal menyimpan giliran:', err);
+                        pendingEvt = null;
+                        showToast('Gagal menyimpan, periksa koneksi lalu coba lagi.', 'error');
+                        return false;
+                    }
+                    if (!accepted) {
+                        pendingEvt = null;
+                        console.warn('[sync] Tulisan basi ditolak (rev klien', baseRev, 'tertinggal dari server).');
+                        showToast('Meja baru saja berubah, aksimu dibatalkan. Coba lagi.', 'info');
+                        return false;
+                    }
+                    return true;
+                }
+                await updateDoc(ref, { ...newState, updatedAt: Date.now() });
+                return true;
             } else {
                 const prevDir = gameState.direction || 1;
                 gameState = { ...gameState, ...newState };
@@ -1707,6 +1851,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 }
                 renderGameTable();
                 handleBotAutomationIfHost();
+                return true;
             }
         }
 
@@ -1822,12 +1967,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             );
             selectedCardIndex = null;
 
-            await saveGameStateUpdate({
+            const saved = await saveGameStateUpdate({
                 deck: newDeck,
                 players: newPlayers,
                 turnPhase: 'discard',
                 turnDeadline: Date.now() + getTurnDurationMs()
             });
+            if (saved === false) return;   // tulisan ditolak: kartu tidak benar-benar terambil, jangan buka gacha
 
             triggerBarbarGachaForCard(drawnCard, () => {});
         }
@@ -2660,32 +2806,79 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         // Waktu "berpikir" bot (milidetik, acak antara [min, max]) supaya geraknya terasa seperti manusia.
         // draw = memutuskan ambil stok / buangan; discard = memilih kartu yang dibuang.
         // Kalau pemain > 4 jatah giliran lebih singkat (20 dtk), jadi jedanya dipersingkat.
-        const BOT_THINK_MS = {
-            normal: { draw: [450, 800],  discard: [800, 1300] },
-            many:   { draw: [350, 650],  discard: [600, 1000] }
-        };
-        function botThinkDelay(phase) {
-            const tier = (gameState && gameState.players.length > 4) ? BOT_THINK_MS.many : BOT_THINK_MS.normal;
-            const [min, max] = phase === 'discard' ? tier.discard : tier.draw;
-            return Math.round(min + Math.random() * (max - min));
+        // Waktu "berpikir" bot (ms, kondisi normal). Bukan angka tetap: condong ke cepat dengan ekor panjang, dikali
+        // watak tiap bot, lebih lama kalau pilihan tipis, sesekali ragu, lalu diskalakan pengaturan Kecepatan Bot.
+        const BOT_THINK_MS = { draw: [900, 2000], discard: [1200, 2600], skill: [800, 1800] };
+        const BOT_SPEED_MULT = { cepat: 0.5, normal: 1, santai: 1.5 };
+        function botPace(id) {   // watak tetap per bot: 0.8 (cekatan) .. 1.4 (santai)
+            let h = 0; const str = String(id || '');
+            for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+            return 0.8 + (h % 100) / 100 * 0.6;
         }
+        function botThinkDelay(phase, ctx = {}) {
+            const [min, max] = BOT_THINK_MS[phase] || BOT_THINK_MS.draw;
+            let ms = min + (max - min) * Math.pow(Math.random(), 1.35);
+            ms *= botPace(ctx.botId);
+            if (ctx.close) ms *= 1.35;                 // dua pilihan hampir sama bagusnya -> lebih lama menimbang
+            if (Math.random() < 0.12) ms *= 1.5;       // sesekali ragu
+            if (gameState && gameState.players.length > 4) ms *= 0.65;   // jatah giliran 20 dtk
+            ms *= BOT_SPEED_MULT[botSpeed] || 1;
+            const cap = Math.max(700, getTurnDurationMs() * 0.45);        // jangan menghabiskan jatah giliran
+            return Math.round(Math.min(ms, cap));
+        }
+        // Pilihan buang dianggap "tipis" kalau dua kartu terbaik hanya beda <= 2 poin
+        function botDiscardIsClose(hand5) {
+            const scores = hand5.map((_, i) => calculateRemi41Score(hand5.filter((__, j) => j !== i)).score).sort((a, b) => b - a);
+            return scores.length > 1 && scores[0] - scores[1] <= 2;
+        }
+        // Isyarat bot (tanpa suara): di solo langsung ditampilkan, di mabar host menuliskannya supaya semua pemain melihat
+        function botSignal(botId, emoteId) {
+            if (gameMode === 'mabar') {
+                if (!db || !roomCode) return;
+                updateDoc(getRoomDocRef(roomCode), { [`emotes.${botId}`]: { id: emoteId, at: Date.now(), quiet: true } }).catch(() => {});
+            } else showEmote(botId, emoteId, true);
+        }
+        let botPlannedKey = '', botSkillPlan = { key: '', use: false, pondered: false };
+        function cancelBotTimer() { if (botTimer) clearTimeout(botTimer); botTimer = null; botPlannedKey = ''; }
 
         function handleBotAutomationIfHost() {
-            if (botTimer) clearTimeout(botTimer);
-            if (deal) return;   // bot menunggu pembagian kartu selesai
-            if (!gameState || gameState.status !== 'playing') { stopTurnCountdown(); return; }
-            if (gameState.hostId !== currentUser.uid) return;
+            if (deal) { cancelBotTimer(); return; }   // bot menunggu pembagian kartu selesai
+            if (!gameState || gameState.status !== 'playing') { cancelBotTimer(); stopTurnCountdown(); return; }
+            if (gameState.hostId !== currentUser.uid) { cancelBotTimer(); return; }
 
             const activePlayer = gameState.players[gameState.turnIndex];
-            if (!activePlayer || !activePlayer.isBot) return;
+            if (!activePlayer || !activePlayer.isBot) { cancelBotTimer(); return; }
 
-            botTimer = setTimeout(async () => {
+            // Fungsi ini dipanggil tiap render. Kalau bot yang sama sudah dijadwalkan, JANGAN hitung ulang waktu berpikirnya
+            // (kalau tidak, tiap render menunda bot lagi dan jeda yang lebih panjang bisa membuatnya tak pernah bergerak).
+            const planKey = `${gameState.turnCount || 1}|${gameState.turnIndex}|${gameState.turnPhase}|${activePlayer.id}`;
+            if (botTimer && botPlannedKey === planKey) return;
+            cancelBotTimer();
+            botPlannedKey = planKey;
+
+            const act = async () => {
+                botTimer = null; botPlannedKey = '';
                 if (!gameState || gameState.status !== 'playing') return;
                 const stillActive = gameState.players[gameState.turnIndex];
                 if (!stillActive || stillActive.id !== activePlayer.id) return;   // giliran sudah pindah selama bot "berpikir"
+                clearEmote(activePlayer.id);   // hapus gelembung "mikir"
 
                 if (gameState.turnPhase === 'draw') {
-                    if (gameState.variant === 'barbar' && (activePlayer.skills || []).length > 0 && !(activePlayer.skills[0] === 'mirror' && activePlayer.mirrorTargetId) && Math.random() < 0.65) {
+                    // Putuskan sekali per giliran apakah bot mau pakai skill; kalau ya, ia "memilih skill & target" dulu
+                    if (botSkillPlan.key !== planKey) {
+                        botSkillPlan = { key: planKey, pondered: false, use: gameState.variant === 'barbar' && (activePlayer.skills || []).length > 0
+                            && !(activePlayer.skills[0] === 'mirror' && activePlayer.mirrorTargetId) && Math.random() < 0.65 };
+                    }
+                    if (botSkillPlan.use && !botSkillPlan.pondered) {
+                        botSkillPlan.pondered = true;
+                        botSignal(activePlayer.id, 'mikir');
+                        botPlannedKey = planKey;
+                        botTimer = setTimeout(act, botThinkDelay('skill', { botId: activePlayer.id }));
+                        return;
+                    }
+                    if (botSkillPlan.use) {
+                        botSkillPlan = { key: '', use: false, pondered: false };   // skill berikutnya (kalau ada) diundi & dipertimbangkan ulang
+                        if (Math.random() < 0.3) botSignal(activePlayer.id, ['licik', 'ngejek', 'ngakak'][Math.floor(Math.random() * 3)]);
                         const skId = activePlayer.skills[0];
                         pendingEvt = makeEvt('use', skId, activePlayer);
                         let botPlayers = consumeMySkill(gameState.players, activePlayer.id, 0);
@@ -2858,7 +3051,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 
                     await advanceTurnAfterDiscard(newPlayers, newCentral, gameState.turnIndex);
                 }
-            }, botThinkDelay(gameState.turnPhase));
+            };
+            const delay = botThinkDelay(gameState.turnPhase, { botId: activePlayer.id, close: gameState.turnPhase === 'discard' && botDiscardIsClose(activePlayer.hand) });
+            if (gameState.turnPhase === 'draw' && delay >= 1400) botSignal(activePlayer.id, 'mikir');   // tampilkan "🤔" kalau memang butuh waktu
+            botTimer = setTimeout(act, delay);
         }
 
         // =========================================================
@@ -2909,7 +3105,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const canHostFallback = gameState.hostId === currentUser.uid;
             if (!isMyTurn && !canHostFallback) return;
 
-            if (botTimer) clearTimeout(botTimer);
+            cancelBotTimer();
 
             if (gameState.turnPhase === 'draw') {
                 if (isMyTurn) showToast("Waktu habis! Otomatis mengambil kartu dari Stok.", "info");
@@ -3002,6 +3198,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             amber:   { label: 'Deck Amber • Diamond', image: 'assets/characters/deck-amber-diamond.webp' },
             emerald: { label: 'Deck Emerald • Club',  image: 'assets/characters/deck-emerald-club.webp' }
         };
+        // url() di dalam CSS variable dihitung relatif terhadap main.css (folder css/), bukan index.html -> 404 "css/assets/...".
+        // Jadi ubah dulu ke URL absolut.
+        const deckCssUrl = (img) => `url("${new URL(img, document.baseURI).href}")`;
         let selectedCharacterDeck = 'ruby';
         try {
             const savedCharacterDeck = localStorage.getItem('patji_character_deck');
@@ -3011,7 +3210,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             if (!CHARACTER_DECKS[deckId]) return;
             selectedCharacterDeck = deckId;
             const deck = CHARACTER_DECKS[deckId];
-            document.documentElement.style.setProperty('--patji-card-back-image', `url("${deck.image}")`);
+            document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(deck.image));
             const label = document.getElementById('active-character-deck-label');
             if (label) label.textContent = deck.label;
             document.querySelectorAll('[data-character-deck]').forEach(button => {
@@ -3021,8 +3220,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             });
             try { localStorage.setItem('patji_character_deck', deckId); } catch (e) {}
         };
-        document.documentElement.style.setProperty('--patji-card-back-image', `url("${CHARACTER_DECKS[selectedCharacterDeck].image}")`);
-        window.addEventListener('DOMContentLoaded', () => window.setCharacterDeck(selectedCharacterDeck), { once: true });
+        document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(CHARACTER_DECKS[selectedCharacterDeck].image));
+        (document.readyState === 'loading' ? (fn => window.addEventListener('DOMContentLoaded', fn, { once: true })) : (fn => fn()))(() => window.setCharacterDeck(selectedCharacterDeck));
 
         function renderNumberCardSuit(symbol) {
             // Number cards keep rank/suit indices in both corners and show one large suit logo only.
@@ -3275,9 +3474,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
         const SK_EMOJI = { shield: '🛡️', peek: '👁️', skip: '⏭️', reverse: '🔄', swap: '🔀', thief: '🎭', devil: '🔥', impostor: '🕵️', honesty: '⚖️', wizard: '🎩', god: '🌟', scavenger: '🗑️', seatswap: '💺', mirror: '🪞' };
         let pendingEvt = null, lastEvtId = null, winBusy = false;
 
-        function rollHighSkillId() {   // As: Impostor 30 • Kejujuran 12 • Tukar Kursi 10 • Pencuri 20 • Cermin 10 • Iblis 8 • Pesulap 7 • Dewa 3 (%)
+        function rollHighSkillId() {   // As: Impostor 30 • Pencuri 20 • Kejujuran 14 • Pemulung 14 • Iblis 10 • Pesulap 9 • Dewa 3 (%)
+            // Tukar Kursi & Cermin sudah Common (keluar dari J/Q/K), Pemulung Rare (hanya dari As).
             const r = Math.random() * 100;
-            return r < 30 ? 'impostor' : r < 42 ? 'honesty' : r < 52 ? 'seatswap' : r < 72 ? 'thief' : r < 82 ? 'mirror' : r < 90 ? 'devil' : r < 97 ? 'wizard' : 'god';
+            return r < 30 ? 'impostor' : r < 50 ? 'thief' : r < 64 ? 'honesty' : r < 78 ? 'scavenger' : r < 88 ? 'devil' : r < 97 ? 'wizard' : 'god';
         }
         function makeEvt(type, skillId, player) {
             return { id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), ts: Date.now(), type, skillId, actorId: player.id, actorName: player.name };
@@ -4377,6 +4577,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             const voiceOn = document.getElementById('set-voice-on'), voiceRange = document.getElementById('set-voice-vol');
             const rowSfx = document.getElementById('row-sfx'), rowVoice = document.getElementById('row-voice');
             const emoteVoiceOn = document.getElementById('set-emote-voice-on'), rowEmoteVoice = document.getElementById('row-emote-voice');
+            const botSpeedSel = document.getElementById('set-bot-speed');
             const musicOn = document.getElementById('set-music-on'), musicRange = document.getElementById('set-music-vol');
             const rowMusic = document.getElementById('row-music');
             if (!modal || !sfxOn) return;
@@ -4388,6 +4589,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 voiceOn.checked = voiceEnabled;   voiceRange.value = Math.round(voiceVol * 100);
                 rowSfx.classList.toggle('is-off', !soundEnabled);
                 rowVoice.classList.toggle('is-off', !voiceEnabled);
+                if (botSpeedSel) botSpeedSel.value = botSpeed;
                 if (emoteVoiceOn) { emoteVoiceOn.checked = emoteVoiceEnabled; rowEmoteVoice.classList.toggle('is-off', !emoteVoiceEnabled); }
             }
             function previewVoice() {   // contoh suara karakter saat slider dilepas
@@ -4419,6 +4621,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
                 saveSettings();
             });
             voiceRange.addEventListener('change', previewVoice);
+            if (botSpeedSel) botSpeedSel.addEventListener('change', () => { botSpeed = botSpeedSel.value; saveSettings(); });
             if (emoteVoiceOn) emoteVoiceOn.addEventListener('change', () => { emoteVoiceEnabled = emoteVoiceOn.checked; saveSettings(); syncUI(); refreshEmoteMenu(); });
         })();
 
@@ -4438,11 +4641,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
             }
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
+        // Modul ini memakai top-level await (impor Firebase dinamis), jadi bisa selesai dievaluasi SETELAH DOMContentLoaded.
+        // Pasang pemicu hanya kalau dokumen masih dimuat; kalau tidak, jalankan langsung.
+        const bootGame = () => {
             updateGenderButtonsUI(myAvatar.gender || 'male');
             updateLobbyAvatarPreview();
             updateLobbySetupUI();
             lucide.createIcons();
             seedAmbient();
             initFirebase();
-        });
+        };
+        if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', bootGame);
+        else bootGame();
