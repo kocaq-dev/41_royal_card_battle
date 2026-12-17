@@ -1,5 +1,9 @@
 // =========================================================
 // app-module.js — Waiting Room Update
+// v2.4 - Animasi lempar barang tetap terbang walau 'kurangi animasi' aktif di perangkat (versi tenang)
+// v2.3 - Ambil/buang kartu di multiplayer langsung tampil (update optimistik + antrean simpan + sinkron ulang kalau ditolak); matikan lewat OPTIMISTIC_SAVE = false
+// v2.2 - Perbaikan timer multiplayer: deadline giliran dihitung dari sisa waktu penulis (bebas selisih jam antar perangkat), host menunggu 4 dtk sebelum mengambil alih giliran pemain lain, deteksi host macet tidak lagi memakai jam perangkat lain
+// v2.1 - Menu Emot & Lempar Barang dipindah ke profil sendiri (ketuk avatar/nama), tombol 😀 mengambang dihapus; fitur Lempar Barang (tomat, sandal, telur, bunga, kopi, petasan) terlihat semua pemain
 // v2.0 - 3 skill baru: Pemulung (rare, hanya dari As), Tukar Kursi (common), Cermin (common, tombol AKTIF + outline merah). Peluang As dibagi ulang; bot ikut memakai
 // v1.9 - Frame efek gacha disembunyikan sampai siap (mencegah kilatan layar hijau polos sesaat)
 // v1.8 - Audit jumlah kartu (window.__handLog + peringatan di Console) untuk melacak bug "kartu jadi 3" setelah skill
@@ -420,8 +424,24 @@ try {
             }
         }
 
-        // ---- Menu emote / quick chat ----
-        let emoteMenuEl = null, emoteBtnHide = null, emoteBtnVoice = null, emoteBtnUnmute = null;
+        // ---- Menu Emot & Lempar Barang: muncul di atas profil sendiri (ketuk avatar / nama) ----
+        const THROW_ITEMS = {   // id dikirim lewat Firestore; ikon & efek dicari dari sini (bukan dari data yang dikirim)
+            tomat:   { icon: '🍅', hit: '💥', name: 'Tomat' },
+            sandal:  { icon: '🩴', hit: '💫', name: 'Sandal' },
+            telur:   { icon: '🥚', hit: '🍳', name: 'Telur' },
+            bunga:   { icon: '🌹', hit: '✨', name: 'Bunga' },
+            kopi:    { icon: '☕', hit: '💦', name: 'Kopi' },
+            petasan: { icon: '💣', hit: '🔥', name: 'Petasan' }
+        };
+        const THROW_COOLDOWN = 4000;    // jeda kirim lemparan
+        const THROW_SHOW_GAP = 1500;    // penerima mengabaikan lemparan pengirim yang sama kalau lebih rapat dari ini
+        const THROW_FLIGHT_MS = 640;
+        let emoteMenuEl = null, emoteBoxEl = null, emoteBtnHide = null, emoteBtnVoice = null, emoteBtnUnmute = null, throwBtnHide = null;
+        let emoteTabs = {}, emotePanels = {}, throwNoteEl = null, throwBannerEl = null, throwBannerIcon = null, throwCoolTimer = 0;
+        let pendingThrow = null, lastThrowSent = 0, seenThrows = null, throwMuted = false;
+        const lastThrowShownAt = {};
+        try { throwMuted = localStorage.getItem('patji_throw_muted') === '1'; } catch (e) {}
+
         function refreshEmoteMenu() {
             if (!emoteMenuEl) return;
             emoteBtnHide.innerHTML = emoteMuted ? '<span class="em-ico">🔕</span><span class="em-txt">Emote lawan: mati</span>' : '<span class="em-ico">🔔</span><span class="em-txt">Emote lawan: nyala</span>';
@@ -430,18 +450,229 @@ try {
             emoteBtnVoice.title = emoteVoiceEnabled ? 'Matikan suara emote (animasi tetap tampil)' : 'Nyalakan suara emote';
             emoteBtnUnmute.hidden = mutedEmoteUids.size === 0;
             emoteBtnUnmute.innerHTML = `<span class="em-ico">🙉</span><span class="em-txt">Aktifkan lagi ${mutedEmoteUids.size} pemain</span>`;
+            if (throwBtnHide) {
+                throwBtnHide.innerHTML = throwMuted ? '<span class="em-ico">🚫</span><span class="em-txt">Lemparan pemain lain: mati</span>' : '<span class="em-ico">🎯</span><span class="em-txt">Lemparan pemain lain: nyala</span>';
+                throwBtnHide.title = throwMuted ? 'Tampilkan lagi lemparan pemain lain' : 'Sembunyikan animasi lemparan pemain lain';
+            }
         }
+
+        // Menempatkan elemen fixed tepat di atas profil sendiri (ekor menunjuk ke avatar), dijaga tetap di dalam layar
+        function placeAboveProfile(el) {
+            const anchor = document.querySelector('#view-game .patji-player-identity') || document.getElementById('my-avatar-badge');
+            const r = anchor && anchor.getBoundingClientRect();
+            const vw = window.innerWidth, vh = window.innerHeight, w = el.offsetWidth;
+            if (!r || !r.width) { el.style.left = '8px'; el.style.bottom = '120px'; el.style.setProperty('--tail-x', '40px'); return 200; }
+            const cx = r.left + r.width / 2;
+            const left = Math.min(Math.max(cx - w / 2, 8), Math.max(8, vw - w - 8));
+            el.style.left = left + 'px';
+            el.style.bottom = (vh - r.top + 12) + 'px';
+            el.style.setProperty('--tail-x', Math.min(Math.max(cx - left, 18), Math.max(18, w - 18)) + 'px');
+            return r.top - 12;   // ruang kosong di atas profil
+        }
+        function positionEmoteMenu() {
+            if (!emoteBoxEl || emoteBoxEl.hidden) return;
+            const room = placeAboveProfile(emoteBoxEl);
+            emoteMenuEl.style.maxHeight = Math.max(150, room - 14) + 'px';
+        }
+        function switchEmoteTab(tab) {
+            Object.keys(emoteTabs).forEach(k => {
+                emoteTabs[k].classList.toggle('is-active', k === tab);
+                emoteTabs[k].setAttribute('aria-selected', k === tab ? 'true' : 'false');
+                emotePanels[k].hidden = k !== tab;
+            });
+            refreshThrowCooldown();
+            positionEmoteMenu();
+        }
+        function refreshThrowCooldown() {
+            clearTimeout(throwCoolTimer);
+            if (!throwNoteEl || !emoteBoxEl || emoteBoxEl.hidden) return;
+            const left = THROW_COOLDOWN - (Date.now() - lastThrowSent);
+            const cooling = left > 0;
+            emotePanels.throw.classList.toggle('is-cooling', cooling);
+            emotePanels.throw.querySelectorAll('.em-throw').forEach(b => { b.disabled = cooling; });
+            throwNoteEl.textContent = cooling ? `Tunggu ${Math.ceil(left / 1000)} dtk lagi…` : 'Pilih barang, lalu ketuk lawan yang mau dilempar.';
+            if (cooling) throwCoolTimer = setTimeout(refreshThrowCooldown, 400);
+        }
+        function openEmoteMenu(tab) {
+            if (!emoteBoxEl) return;
+            cancelThrowMode();
+            emoteBoxEl.hidden = false;
+            switchEmoteTab(tab || (emotePanels.throw && !emotePanels.throw.hidden ? 'throw' : 'emote'));
+        }
+        function closeEmoteMenu() {
+            if (!emoteBoxEl) return;
+            emoteBoxEl.hidden = true;
+            clearTimeout(throwCoolTimer);
+        }
+        function toggleEmoteMenu() { if (emoteBoxEl && !emoteBoxEl.hidden) closeEmoteMenu(); else openEmoteMenu(); }
+
+        // ---- Mode pilih target lemparan ----
+        function applyThrowTargets() {   // dipanggil tiap arena digambar ulang, supaya sorotan target tidak hilang
+            document.querySelectorAll('#view-game .patji-opponent-seat').forEach(seat => {
+                seat.classList.toggle('throw-target', !!pendingThrow && !!seat.querySelector('[data-emote-uid]'));
+            });
+        }
+        function selectThrowItem(id) {
+            const it = THROW_ITEMS[id];
+            if (!it || !gameState || !currentUser) return;
+            if (Date.now() - lastThrowSent < THROW_COOLDOWN) { refreshThrowCooldown(); return; }
+            if (!(gameState.players || []).some(p => p.id !== currentUser.uid)) return;
+            closeEmoteMenu();
+            pendingThrow = id;
+            throwBannerIcon.textContent = it.icon;
+            throwBannerEl.hidden = false;
+            placeAboveProfile(throwBannerEl);
+            applyThrowTargets();
+        }
+        function cancelThrowMode() {
+            pendingThrow = null;
+            if (throwBannerEl) throwBannerEl.hidden = true;
+            applyThrowTargets();
+        }
+
+        // ---- Kirim & terima lemparan (disinkronkan lewat dokumen room, seperti emote) ----
+        async function sendThrow(itemId, targetUid) {
+            if (!gameState || !currentUser || !THROW_ITEMS[itemId] || targetUid === currentUser.uid) return;
+            if (!(gameState.players || []).some(p => p.id === targetUid)) { cancelThrowMode(); return; }
+            const now = Date.now();
+            if (now - lastThrowSent < THROW_COOLDOWN) { cancelThrowMode(); return; }
+            lastThrowSent = now;
+            cancelThrowMode();
+            playThrow(currentUser.uid, targetUid, itemId, true);
+            if (gameMode === 'mabar') {
+                try { await updateDoc(getRoomDocRef(roomCode), { [`throws.${currentUser.uid}`]: { item: itemId, to: targetUid, at: now } }); }
+                catch (err) { console.warn('Lemparan gagal dikirim:', err); }
+            }
+        }
+        // Lemparan lama saat baru bergabung hanya dicatat, tidak diputar ulang
+        function receiveThrows(map) {
+            let changed = false;
+            const first = !seenThrows;
+            if (first) seenThrows = {};
+            Object.entries(map || {}).forEach(([uid, t]) => {
+                if (!t || seenThrows[uid] === t.at) return;
+                seenThrows[uid] = t.at;
+                changed = true;
+                if (first || uid === currentUser.uid || throwMuted || mutedEmoteUids.has(uid)) return;
+                const now = Date.now();
+                if (now - (lastThrowShownAt[uid] || 0) < THROW_SHOW_GAP) return;   // pengirim menyepam: abaikan
+                lastThrowShownAt[uid] = now;
+                playThrow(uid, t.to, t.item, false);
+            });
+            return changed;
+        }
+
+        // ---- Animasi lemparan: proyektil melengkung dari avatar pelempar ke avatar target ----
+        function throwLayer() {
+            let l = document.getElementById('throw-layer');
+            if (!l) { l = document.createElement('div'); l.id = 'throw-layer'; document.body.appendChild(l); }
+            return l;
+        }
+        function fxEl(cls, text, x, y, life) {
+            const d = document.createElement('div');
+            d.className = cls;
+            if (text != null) d.textContent = text;
+            d.style.left = x + 'px'; d.style.top = y + 'px';
+            throwLayer().appendChild(d);
+            if (life) setTimeout(() => d.remove(), life);
+            return d;
+        }
+        function avatarFxTarget(uid) {
+            const a = document.querySelector(`[data-emote-uid="${CSS.escape(uid)}"]`);
+            return a && (a.closest('.patji-opponent-avatar') || a);
+        }
+        function bumpAvatar(uid, frames) {
+            const el = avatarFxTarget(uid);
+            if (el && el.animate) el.animate(frames, { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+        }
+        function playThrow(fromUid, toUid, itemId, mine) {
+            const it = THROW_ITEMS[itemId]; if (!it) return;
+            const ps = (gameState && gameState.players) || [];
+            if (fromUid === toUid || !ps.some(p => p.id === fromUid) || !ps.some(p => p.id === toUid)) return;
+            const a = seatPoint(fromUid), b = seatPoint(toUid);
+            if (!a || !b) return;
+            const targetMe = !!currentUser && toUid === currentUser.uid;
+            const gain = mine || targetMe ? 1 : .55;
+            const dur = reduceMotion ? 450 : THROW_FLIGHT_MS;   // reduce-motion: tetap terbang, tapi versi tenang (tanpa putar/zoom/jejak)
+            if (window.SFX) {
+                SFX.play('fly', { gain });
+                SFX.play('knock', { delay: dur / 1000, gain });
+                if (targetMe) SFX.play('targeted', { delay: dur / 1000 + .08 });
+            }
+            if (!reduceMotion) bumpAvatar(fromUid, [{ transform: 'scale(1)' }, { transform: 'scale(.96,1.03) translate(-3px,3px)', offset: .3 }, { transform: 'scale(1.03,.98) translate(3px,-3px)', offset: .6 }, { transform: 'scale(1)' }]);
+            const hit = () => {
+                impactAt(b, toUid, it);
+                // Bot membalas dengan emote kecil; hanya host (atau mode solo) yang menulisnya supaya tidak dobel
+                const tp = ps.find(p => p.id === toUid);
+                if (tp && tp.isBot && (gameMode !== 'mabar' || gameState.hostId === currentUser.uid)) {
+                    const pick = itemId === 'bunga' ? 'senang' : ['ngejek', 'nangis', 'marah', 'licik'][Math.floor(Math.random() * 4)];
+                    setTimeout(() => botSignal(toUid, pick), 450);
+                }
+            };
+            flyProjectile(a, b, it.icon, dur, hit, reduceMotion);
+        }
+        function flyProjectile(a, b, icon, dur, done, calm) {
+            const proj = fxEl('tf-proj', icon, a.x, a.y);
+            const shadow = fxEl('tf-shadow', null, a.x, a.y);
+            const arc = Math.min(200, Math.abs(b.x - a.x) * .36 + 105);
+            const cx = (a.x + b.x) / 2, cy = Math.min(a.y, b.y) - arc;
+            const t0 = performance.now();
+            let lastTrail = 0, ended = false;
+            const end = () => { if (ended) return; ended = true; proj.remove(); shadow.remove(); done(); };
+            const step = (now) => {
+                if (ended) return;
+                const t = Math.min((now - t0) / dur, 1);
+                const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // cepat di awal, melayang di puncak, menukik ke target
+                const u = 1 - e;
+                const x = u * u * a.x + 2 * u * e * cx + e * e * b.x;
+                const y = u * u * a.y + 2 * u * e * cy + e * e * b.y;
+                const lift = Math.sin(e * Math.PI);
+                proj.style.left = x + 'px'; proj.style.top = y + 'px';
+                proj.style.transform = calm ? 'translate(-50%,-50%)' : `translate(-50%,-50%) scale(${1 + lift * .52}) rotate(${e * 540}deg)`;
+                shadow.style.left = x + 'px'; shadow.style.top = (a.y + (b.y - a.y) * e + 26) + 'px';
+                shadow.style.transform = `translate(-50%,-50%) scale(${1.15 - lift * .55})`;
+                shadow.style.opacity = String(.65 - lift * .35);
+                if (!calm && now - lastTrail > 36 && t < .92) { lastTrail = now; fxEl('tf-trail', null, x, y, 350); }
+                if (t < 1) requestAnimationFrame(step); else end();
+            };
+            requestAnimationFrame(step);
+            setTimeout(end, dur + 400);   // tab di latar belakang: rAF berhenti, tetap selesaikan lemparan
+        }
+        function impactAt(pt, uid, it) {
+            if (!reduceMotion) {
+                bumpAvatar(uid, [{ transform: 'scale(1)' }, { transform: 'scale(.94,1.05)', offset: .22 }, { transform: 'scale(1.04,.96)', offset: .5 }, { transform: 'scale(.98,1.01)', offset: .78 }, { transform: 'scale(1)' }]);
+                fxEl('tf-ring', null, pt.x, pt.y, 500);
+                const icons = [it.hit, it.icon, '✨', '💫'];
+                for (let i = 0; i < 6; i++) {
+                    const p = fxEl('tf-particle', icons[i % icons.length], pt.x, pt.y, 580);
+                    p.style.transform = 'translate(-50%,-50%) scale(.6)';
+                    const ang = (Math.PI * 2 * i) / 6 + (Math.random() * .4 - .2), dist = 48 + Math.random() * 32;
+                    const dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist;
+                    requestAnimationFrame(() => { p.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1.1) rotate(${dx * 2}deg)`; p.style.opacity = '0'; });
+                }
+            }
+            fxEl('tf-splat', it.hit, pt.x, pt.y, 1350);
+        }
+
         function initEmoteUI() {
             const view = document.getElementById('view-game');
             if (!view) return;
-            const box = document.createElement('div'); box.id = 'emote-box';
-            const menu = document.createElement('div'); menu.id = 'emote-menu'; menu.hidden = true;
-            emoteMenuEl = menu;
+            const box = document.createElement('div'); box.id = 'emote-box'; box.hidden = true;
+            const menu = document.createElement('div'); menu.id = 'emote-menu';
+            emoteBoxEl = box; emoteMenuEl = menu;
             const make = (cls, html, label, fn) => {
                 const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = html;
                 b.title = label; b.setAttribute('aria-label', label); b.onclick = () => fn(b); return b;
             };
-            Object.entries(EMOTES).filter(([, e]) => !e.hidden).forEach(([id, e]) => menu.append(make('em-item', `<span class="em-ico">${e.icon}</span><span class="em-txt">${escapeHTML(e.text)}</span>`, e.name, () => { menu.hidden = true; sendEmote(id); })));
+            // Tab: Emot | Lempar
+            const tabs = document.createElement('div'); tabs.className = 'em-tabs'; tabs.setAttribute('role', 'tablist');
+            emoteTabs.emote = make('em-tab is-active', '😄 Emot', 'Emot & quick chat', () => switchEmoteTab('emote'));
+            emoteTabs.throw = make('em-tab', '🎯 Lempar Barang', 'Lempar barang ke pemain lain', () => switchEmoteTab('throw'));
+            Object.values(emoteTabs).forEach(t => t.setAttribute('role', 'tab'));
+            tabs.append(emoteTabs.emote, emoteTabs.throw);
+            // Panel Emot (daftar emote lama tidak berubah)
+            const pe = document.createElement('div'); pe.className = 'em-panel'; pe.id = 'emote-panel';
+            Object.entries(EMOTES).filter(([, e]) => !e.hidden).forEach(([id, e]) => pe.append(make('em-item', `<span class="em-ico">${e.icon}</span><span class="em-txt">${escapeHTML(e.text)}</span>`, e.name, () => { closeEmoteMenu(); sendEmote(id); })));
             emoteBtnHide = make('em-toggle', '', '', () => {
                 emoteMuted = !emoteMuted;
                 try { localStorage.setItem('patji_emote_muted', emoteMuted ? '1' : '0'); } catch (e) {}
@@ -449,18 +680,50 @@ try {
             });
             emoteBtnVoice = make('em-toggle', '', '', () => { emoteVoiceEnabled = !emoteVoiceEnabled; saveSettings(); refreshEmoteMenu(); });
             emoteBtnUnmute = make('em-toggle em-wide', '', 'Aktifkan lagi emote pemain yang dibisukan', () => { mutedEmoteUids.clear(); refreshEmoteMenu(); });
-            menu.append(emoteBtnHide, emoteBtnVoice, emoteBtnUnmute);
+            pe.append(emoteBtnHide, emoteBtnVoice, emoteBtnUnmute);
+            // Panel Lempar Barang
+            const pt = document.createElement('div'); pt.className = 'em-panel'; pt.id = 'throw-panel'; pt.hidden = true;
+            Object.entries(THROW_ITEMS).forEach(([id, it]) => pt.append(make('em-throw', `<span class="em-ico">${it.icon}</span><span class="em-txt">${it.name}</span>`, `Lempar ${it.name}`, () => selectThrowItem(id))));
+            throwNoteEl = document.createElement('p'); throwNoteEl.className = 'em-note';
+            throwBtnHide = make('em-toggle em-wide', '', '', () => {
+                throwMuted = !throwMuted;
+                try { localStorage.setItem('patji_throw_muted', throwMuted ? '1' : '0'); } catch (e) {}
+                refreshEmoteMenu();
+            });
+            pt.append(throwNoteEl, throwBtnHide);
+            emotePanels.emote = pe; emotePanels.throw = pt;
+            menu.append(tabs, pe, pt);
+            box.append(menu);
+            // Banner petunjuk saat memilih target
+            const banner = document.createElement('div'); banner.id = 'throw-banner'; banner.hidden = true;
+            throwBannerEl = banner;
+            throwBannerIcon = document.createElement('span'); throwBannerIcon.className = 'tb-ico';
+            const bt = document.createElement('span'); bt.className = 'tb-txt'; bt.textContent = 'Ketuk lawan untuk melempar!';
+            const bc = make('tb-cancel', 'Batal', 'Batalkan lemparan', cancelThrowMode);
+            banner.append(throwBannerIcon, bt, bc);
+            view.append(box, banner);
             refreshEmoteMenu();
-            const openBtn = make('em-open', '😀', 'Emote & quick chat', () => { menu.hidden = !menu.hidden; });
-            box.append(menu, openBtn);
-            view.append(box);
-            // Ketuk avatar sendiri juga membuka menu
-            const myBadge = document.getElementById('my-avatar-badge');
-            if (myBadge) {
-                myBadge.style.cursor = 'pointer'; myBadge.title = 'Ketuk untuk emote & quick chat';
-                myBadge.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; });
+            // Satu-satunya pintu masuk: ketuk profil sendiri (avatar + nama)
+            const ident = document.querySelector('#view-game .patji-player-identity');
+            if (ident) {
+                ident.classList.add('em-trigger');
+                ident.title = 'Ketuk untuk emot & lempar barang';
+                ident.setAttribute('role', 'button'); ident.tabIndex = 0;
+                ident.addEventListener('click', (ev) => { ev.stopPropagation(); toggleEmoteMenu(); });
+                ident.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleEmoteMenu(); } });
             }
-            document.addEventListener('click', (ev) => { if (!menu.hidden && !box.contains(ev.target)) menu.hidden = true; });
+            // Ketuk lawan saat mode lempar aktif = lempar ke dia
+            document.addEventListener('click', (ev) => {
+                if (!pendingThrow) return;
+                const seat = ev.target.closest && ev.target.closest('.patji-opponent-seat');
+                const av = seat && seat.querySelector('[data-emote-uid]');
+                if (!av) return;
+                ev.stopPropagation();
+                sendThrow(pendingThrow, av.dataset.emoteUid);
+            }, true);
+            document.addEventListener('click', (ev) => { if (!box.hidden && !box.contains(ev.target)) closeEmoteMenu(); });
+            document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { closeEmoteMenu(); cancelThrowMode(); } });
+            window.addEventListener('resize', () => { positionEmoteMenu(); if (pendingThrow && throwBannerEl) placeAboveProfile(throwBannerEl); });
         }
         initEmoteUI();
 
@@ -1227,8 +1490,8 @@ try {
             if (unsubscribeRoom) unsubscribeRoom();
             startHostWatch();
             lastKnownPlayerIds = [];
-            seenEmotes = null; lastRoomSig = ''; gameStateRev = 0;
-            mutedEmoteUids.clear(); refreshEmoteMenu();
+            seenEmotes = null; seenThrows = null; lastRoomSig = ''; gameStateRev = 0; optimisticDocs.clear();
+            mutedEmoteUids.clear(); cancelThrowMode(); closeEmoteMenu(); refreshEmoteMenu();
 
             unsubscribeRoom = onSnapshot(getRoomDocRef(code), (snap) => {
                 if (isLeavingVoluntarily) return;
@@ -1243,11 +1506,21 @@ try {
                 const prevHostId = gameState ? gameState.hostId : null;
                 const prevStatus = gameState ? gameState.status : '';
                 const prevEventNotice = gameState ? gameState.lastEventNotice : '';
-                const { emotes, ...roomRest } = snap.data();
+                const { emotes, throws, ...roomRest } = snap.data();
                 const roomSig = JSON.stringify(roomRest);
-                const onlyEmote = receiveEmotes(emotes) && roomSig === lastRoomSig;
+                const gotEmote = receiveEmotes(emotes), gotThrow = receiveThrows(throws);
+                const onlyEmote = (gotEmote || gotThrow) && roomSig === lastRoomSig;
                 lastRoomSig = roomSig;
                 if (onlyEmote) return;
+                if (optimisticDocs.size) {   // langkah kita sendiri yang sudah tampil lebih dulu: kalau isinya sama persis, tidak perlu menggambar ulang
+                    const d = snap.data(), r = d.rev || 0, mine = optimisticDocs.get(r);
+                    if (mine && stableSig(coreDoc(d)) === stableSig(coreDoc(mine))) {
+                        [...optimisticDocs.keys()].forEach(k => { if (k <= r) optimisticDocs.delete(k); });
+                        if (!optimisticDocs.size) { gameState = d; gameStateRev = r; handleBotAutomationIfHost(); }
+                        return;
+                    }
+                    optimisticDocs.clear();   // server punya keadaan lain: server yang benar
+                }
                 gameState = snap.data();
                 gameStateRev = gameState.rev || 0;
                 if (prevHostId && gameState.hostId !== prevHostId && gameState.hostId === currentUser.uid) {
@@ -1311,7 +1584,7 @@ try {
         function stopHostWatch() { if (hostWatchTimer) { clearInterval(hostWatchTimer); hostWatchTimer = null; } }
         async function checkHostStall() {
             if (claimingHost || gameMode !== 'mabar' || !gameState || gameState.status !== 'playing' || isLeavingVoluntarily || !currentUser) return;
-            if (document.hidden || gameState.hostId === currentUser.uid || !gameState.turnDeadline) return;   // tab tersembunyi: timer browser ditahan, jangan sok jadi host
+            if (document.hidden || gameState.hostId === currentUser.uid || !gameState.turnDeadline || !localTurnDeadline) return;   // tab tersembunyi: timer browser ditahan, jangan sok jadi host
             const me = gameState.players.find(p => p.id === currentUser.uid && !p.isBot);
             if (!me) return;
             const observedHost = gameState.hostId;
@@ -1319,12 +1592,13 @@ try {
             const baseWait = hostIsActive ? 14000 : 6000;   // host sedang membuka modal skill di gilirannya sendiri? beri waktu lebih
             const rank = gameState.players.filter(p => !p.isBot && p.id !== observedHost).findIndex(p => p.id === currentUser.uid);
             const needed = baseWait + rank * 4000;
-            if (rank < 0 || Date.now() - gameState.turnDeadline < needed) return;
+            if (rank < 0 || Date.now() - localTurnDeadline < needed) return;   // deadline lokal: aman dari selisih jam antar perangkat
+            const observedDeadline = gameState.turnDeadline;
             claimingHost = true;
             try {
                 // Putuskan ulang dari data TERBARU: kalau giliran sudah jalan lagi / host sudah diganti orang lain, batalkan.
                 await mutateRoom(roomCode, d => {
-                    if (d.status !== 'playing' || d.hostId !== observedHost || Date.now() - (d.turnDeadline || 0) < needed) return null;
+                    if (d.status !== 'playing' || d.hostId !== observedHost || d.turnDeadline !== observedDeadline) return null;   // giliran sudah jalan lagi: batal
                     return { hostId: currentUser.uid, lastEventNotice: `${me.name} menjadi host (host sebelumnya tidak merespons).` };
                 });
             } catch (err) { console.warn('Gagal mengambil alih host:', err); }
@@ -1637,6 +1911,7 @@ try {
             stopHostWatch();
             cancelBotTimer();
             stopTurnCountdown();
+            cancelThrowMode(); closeEmoteMenu();
             gameState = null;
             roomCode = null;
             selectedCardIndex = null;
@@ -1797,7 +2072,61 @@ try {
             return (gameState && gameState.players.length > 4) ? 20000 : 30000;
         }
 
-        async function saveGameStateUpdate(newState) {
+        // ---- Simpan langkah biasa secara optimistik (multiplayer) ----
+        // Sebelumnya layar baru berubah setelah transaksi Firestore selesai (beberapa kali bolak-balik ke server) -> ambil/buang kartu terasa
+        // delay. Sekarang langkah biasa (ambil stok, ambil buangan, buang kartu) langsung tampil, lalu disimpan di belakang layar.
+        // Penyimpanan diantre satu per satu (rev harus berurutan). Kalau ditolak/gagal, keadaan meja diambil ulang dari server.
+        // Matikan dengan OPTIMISTIC_SAVE = false untuk kembali ke perilaku lama.
+        const OPTIMISTIC_SAVE = true;
+        let saveChain = Promise.resolve();
+        const optimisticDocs = new Map();   // rev -> dokumen yang sudah ditampilkan sebelum server mengonfirmasi
+        function stableSig(v) {
+            if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+            if (Array.isArray(v)) return '[' + v.map(stableSig).join(',') + ']';
+            return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + stableSig(v[k])).join(',') + '}';
+        }
+        function coreDoc(d) { const { emotes, throws, ...rest } = d; return rest; }
+        async function resyncFromServer(ref) {
+            optimisticDocs.clear();
+            try {
+                const snap = await getDoc(ref);
+                if (!snap.exists() || isLeavingVoluntarily) return;
+                const d = snap.data();
+                lastRoomSig = JSON.stringify(coreDoc(d));
+                gameState = d; gameStateRev = d.rev || 0;
+                renderGameTable();
+                handleBotAutomationIfHost();
+            } catch (err) { console.warn('Gagal sinkron ulang:', err); }
+        }
+        async function saveOptimistic(ref, newState) {
+            const baseRev = gameStateRev;
+            const mine = { ...gameState, ...newState, rev: baseRev + 1, updatedAt: Date.now() };
+            gameState = mine; gameStateRev = baseRev + 1;
+            optimisticDocs.set(baseRev + 1, mine);
+            renderGameTable();
+            const run = async () => {
+                try {
+                    return await runTransaction(db, async (tx) => {
+                        const snap = await tx.get(ref);
+                        if (!snap.exists()) return false;
+                        if ((snap.data().rev || 0) !== baseRev) return false;   // ada tulisan lain yang masuk lebih dulu
+                        tx.update(ref, { ...newState, rev: baseRev + 1, updatedAt: mine.updatedAt });
+                        return true;
+                    });
+                } catch (err) { console.warn('Gagal menyimpan giliran:', err); return 'error'; }
+            };
+            const result = saveChain.then(run);
+            saveChain = result.catch(() => {});
+            const r = await result;
+            if (r === true) return true;
+            pendingEvt = null;
+            await resyncFromServer(ref);
+            if (r === 'error') showToast('Gagal menyimpan, periksa koneksi lalu coba lagi.', 'error');
+            else { console.warn('[sync] Tulisan basi ditolak (rev klien', baseRev, 'tertinggal dari server).'); showToast('Meja baru saja berubah, aksimu dibatalkan. Coba lagi.', 'info'); }
+            return false;
+        }
+
+        async function saveGameStateUpdate(newState, opts = {}) {
             if (Object.keys(botPendingExtra).length) { newState = { ...botPendingExtra, ...newState }; botPendingExtra = {}; }
             if (newState.players) {   // stempel waktu "pertama mencapai 41" untuk penentu seri
                 newState = { ...newState, players: newState.players.map(p => {
@@ -1817,6 +2146,7 @@ try {
                 // terbaru dokumen. Tanpa ini, 2 aksi yang berdekatan (mis. timeout otomatis + aksi manual, atau modal skill
                 // yang masih terbuka) saling menimpa tangan pemain: kartu hilang / dobel / jumlah kartu tidak 4.
                 if (newState.players && gameState && gameState.status === 'playing') {
+                    if (OPTIMISTIC_SAVE && opts.optimistic && !newState.status && !isLeavingVoluntarily) return saveOptimistic(ref, newState);
                     const baseRev = gameStateRev;
                     let accepted = false;
                     try {
@@ -1972,7 +2302,7 @@ try {
                 players: newPlayers,
                 turnPhase: 'discard',
                 turnDeadline: Date.now() + getTurnDurationMs()
-            });
+            }, { optimistic: true });
             if (saved === false) return;   // tulisan ditolak: kartu tidak benar-benar terambil, jangan buka gacha
 
             triggerBarbarGachaForCard(drawnCard, () => {});
@@ -2010,7 +2340,7 @@ try {
                 centralDiscard: newCentral,
                 turnPhase: 'discard',
                 turnDeadline: Date.now() + getTurnDurationMs()
-            });
+            }, { optimistic: true });
         }
 
         async function handleDiscardCard() {
@@ -2080,7 +2410,7 @@ try {
                 turnCount: (gameState.turnCount || 1) + 1,
                 turnPhase: 'draw',
                 turnDeadline: Date.now() + getTurnDurationMs()
-            });
+            }, { optimistic: true });
         }
 
         function prompt41FinishOrContinue(remainingHand, playersArr, centralArr) {
@@ -3134,6 +3464,19 @@ try {
             }
         }
 
+        // turnDeadline ditulis dengan jam perangkat PENULIS (Date.now()), sedangkan tiap perangkat membacanya dengan jam sendiri.
+        // Kalau jam antar perangkat beda beberapa detik, timer salah (mis. sisa 10 dtk di layarmu, tapi bagi host sudah habis -> kartu
+        // dibuang otomatis). `updatedAt` ditulis dengan jam yang sama di saat yang sama, jadi (turnDeadline - updatedAt) = sisa waktu
+        // menurut penulis, bebas dari selisih jam. Sisa itu dipasang ke jam lokal saat kita menerima giliran tersebut.
+        const HOST_FALLBACK_GRACE_MS = 4000;   // host baru mengambil alih giliran pemain manusia lain setelah pemainnya sendiri punya kesempatan 4 dtk lebih
+        function deriveLocalDeadline() {
+            const dl = gameState.turnDeadline, up = gameState.updatedAt, full = getTurnDurationMs();
+            if (!dl) return Date.now() + full;
+            if (gameMode !== 'mabar') return dl;   // solo: satu jam saja
+            if (!up) return Date.now() + full;
+            return Date.now() + Math.min(Math.max(dl - up, 0), full + 120000);
+        }
+
         let lastTickKey = '';
         function syncTurnCountdown() {
             if (deal) { stopTurnCountdown(); return; }
@@ -3147,7 +3490,7 @@ try {
             if (turnKey !== lastTurnKey) {
                 lastTurnKey = turnKey;
                 autoTimeoutTriggeredForKey = '';
-                localTurnDeadline = gameState.turnDeadline || (Date.now() + getTurnDurationMs());
+                localTurnDeadline = deriveLocalDeadline();
             }
 
             const updateDisplay = () => {
@@ -3165,7 +3508,9 @@ try {
                     try { if (navigator.vibrate) navigator.vibrate(remainingSec <= 2 ? [160, 70, 160] : 110); } catch (e) {}
                 }
 
-                if (remainingMs <= 0 && autoTimeoutTriggeredForKey !== turnKey) {
+                const iAmActive = !!(curP && !curP.isBot && curP.id === currentUser.uid);
+                const grace = (curP && !curP.isBot && !iAmActive) ? HOST_FALLBACK_GRACE_MS : 0;
+                if (localTurnDeadline - Date.now() <= -grace && autoTimeoutTriggeredForKey !== turnKey) {
                     autoTimeoutTriggeredForKey = turnKey;
                     executeAutoTurnTimeout();
                 }
@@ -4199,6 +4544,8 @@ try {
                     </div>
                 `;
             });
+
+            applyThrowTargets();   // sorotan target lemparan ikut digambar ulang
 
             // Rendering Buangan — satu tumpukan di samping stok untuk semua mode & jumlah pemain
             layoutArena();

@@ -47,17 +47,71 @@
 @keyframes avTwinkle{0%,100%{opacity:0;transform:scale(.2)}50%{opacity:1;transform:scale(1.2) rotate(45deg)}}
 
 /* ---------- Emote dalam permainan ---------- */
-#emote-box{position:fixed;right:8px;bottom:calc(38% + env(safe-area-inset-bottom,0px));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-#emote-box button{width:44px;height:44px;border-radius:50%;font-size:22px;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d;cursor:pointer}
-#emote-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;border-radius:14px;background:#2a1b4aee;border:2px solid #c99b52;width:min(264px,70vw)}
-#emote-menu[hidden]{display:none}
+#emote-box{position:fixed;left:8px;bottom:120px;z-index:60;width:min(304px,calc(100vw - 16px))}
+#emote-box[hidden]{display:none}
+#emote-box::after{content:"";position:absolute;left:var(--tail-x,50%);bottom:-8px;width:14px;height:14px;background:#2a1b4a;border-right:2px solid #c99b52;border-bottom:2px solid #c99b52;transform:translateX(-50%) rotate(45deg)}
+#emote-menu{display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:16px;background:#2a1b4af5;border:2px solid #c99b52;box-shadow:0 10px 28px rgba(0,0,0,.55);overflow-y:auto;overscroll-behavior:contain;animation:emPop .2s cubic-bezier(.3,1.4,.5,1) both;transform-origin:var(--tail-x,50%) 100%}
+@keyframes emPop{from{opacity:0;transform:translateY(8px) scale(.92)}to{opacity:1;transform:none}}
+#emote-box button{font-family:inherit;cursor:pointer;color:#3b2410}
+#emote-box button:disabled{opacity:.45;cursor:not-allowed}
 
-/* Menu emote = quick chat (ikon + kalimat) */
-#emote-box #emote-menu button{width:auto;height:auto;min-height:38px;border-radius:12px;padding:4px 8px;display:flex;align-items:center;gap:6px;text-align:left;font-size:12px;font-weight:700;line-height:1.15;color:#3b2410}
-#emote-box #emote-menu button .em-ico{font-size:20px;line-height:1;flex:none}
-#emote-box #emote-menu button.em-toggle{background:#e9dcf7;border-color:#9b7ad0}
-#emote-box #emote-menu button.em-wide{grid-column:1/-1}
-#emote-box #emote-menu button[hidden]{display:none}
+/* Tab Emot | Lempar Barang */
+.em-tabs{display:flex;gap:6px;padding-bottom:8px;border-bottom:1px solid rgba(201,155,82,.35)}
+#emote-box .em-tab{flex:1;min-height:36px;padding:6px 8px;border-radius:10px;font-size:12px;font-weight:800;color:#e9dcf7;background:rgba(255,255,255,.08);border:1px solid transparent}
+#emote-box .em-tab.is-active{background:rgba(201,155,82,.28);border-color:#c99b52;color:#ffe9b0}
+.em-panel{display:grid;gap:6px}
+.em-panel[hidden]{display:none}
+#emote-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
+#throw-panel{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* Isi tab Emot (quick chat = ikon + kalimat) */
+#emote-box .em-item,#emote-box .em-toggle{min-height:38px;border-radius:12px;padding:4px 8px;display:flex;align-items:center;gap:6px;text-align:left;font-size:12px;font-weight:700;line-height:1.15;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d}
+#emote-box .em-ico{font-size:20px;line-height:1;flex:none}
+#emote-box .em-toggle{background:#e9dcf7;border-color:#9b7ad0}
+#emote-box .em-wide{grid-column:1/-1}
+#emote-box button[hidden]{display:none}
+
+/* Isi tab Lempar Barang */
+#emote-box .em-throw{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:62px;padding:6px 4px;border-radius:12px;font-size:11px;font-weight:800;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d}
+#emote-box .em-throw .em-ico{font-size:28px}
+#emote-box .em-throw:not(:disabled):active{transform:translateY(1px);box-shadow:none}
+.em-note{grid-column:1/-1;margin:0;text-align:center;font-size:11px;font-weight:700;color:#ffe9b0}
+#throw-panel.is-cooling .em-note{color:#fecdd3}
+
+/* Pintu masuk menu: ketuk profil sendiri (lencana 💬 di avatar) */
+#view-game .patji-player-identity.em-trigger{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#view-game .patji-player-identity.em-trigger:focus-visible{outline:2px solid #ffe9b0;outline-offset:3px;border-radius:12px}
+#view-game #my-avatar-badge::after{content:"💬";position:absolute;right:-6px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:#fff7e0;border:2px solid #c99b52;box-shadow:0 2px 0 #6b3f1d;font-size:12px;display:flex;align-items:center;justify-content:center;z-index:7;pointer-events:none}
+
+/* Mode pilih target lemparan */
+#throw-banner{position:fixed;left:8px;bottom:120px;z-index:63;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 16px);padding:7px 8px 7px 12px;border-radius:16px;background:#4a1020f2;color:#ffe9ee;border:2px solid #ff4757;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+#throw-banner[hidden]{display:none}
+#throw-banner::after{content:"";position:absolute;left:var(--tail-x,50%);bottom:-8px;width:14px;height:14px;background:#4a1020;border-right:2px solid #ff4757;border-bottom:2px solid #ff4757;transform:translateX(-50%) rotate(45deg)}
+#throw-banner .tb-ico{font-size:24px;line-height:1}
+#throw-banner .tb-txt{font-size:12px;font-weight:800}
+#throw-banner .tb-cancel{padding:5px 10px;border-radius:10px;font-size:11px;font-weight:800;background:#fff7e0;border:2px solid #c99b52;color:#3b2410;cursor:pointer}
+.patji-opponent-seat.throw-target{cursor:pointer;outline:2px solid #ff4757;outline-offset:2px;border-radius:16px;animation:tgPulse 1s ease-in-out infinite}
+.patji-opponent-seat.throw-target::after{content:"🎯 LEMPAR";position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);padding:1px 8px;border-radius:999px;background:#ff4757;color:#fff;font-size:10px;font-weight:900;letter-spacing:.3px;white-space:nowrap;pointer-events:none;z-index:8}
+@keyframes tgPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,71,87,.7)}50%{box-shadow:0 0 16px 6px rgba(255,71,87,.4)}}
+
+/* Efek lemparan (dilihat semua pemain) */
+#throw-layer{position:fixed;inset:0;z-index:64;pointer-events:none;overflow:hidden}
+#throw-layer>*{position:absolute}
+.tf-proj{font-size:38px;line-height:1;transform:translate(-50%,-50%);filter:drop-shadow(0 4px 4px rgba(0,0,0,.45));will-change:left,top,transform}
+.tf-shadow{width:34px;height:12px;border-radius:50%;background:rgba(0,0,0,.45);transform:translate(-50%,-50%)}
+.tf-trail{width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:rgba(255,236,170,.85);animation:tfTrail .35s ease-out forwards}
+@keyframes tfTrail{to{opacity:0;transform:scale(.2)}}
+.tf-ring{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #ffd166;animation:tfRing .5s ease-out forwards}
+@keyframes tfRing{to{opacity:0;transform:scale(4.2)}}
+.tf-particle{font-size:20px;line-height:1;transform:translate(-50%,-50%);transition:transform .55s cubic-bezier(.2,.8,.3,1),opacity .55s ease-in}
+.tf-splat{font-size:46px;line-height:1;transform:translate(-50%,-50%);animation:tfSplat 1.3s ease-out forwards}
+@keyframes tfSplat{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.25)}70%{opacity:1;transform:translate(-50%,-62%) scale(1)}100%{opacity:0;transform:translate(-50%,-90%) scale(.9)}}
+@media (prefers-reduced-motion:reduce){
+  .patji-opponent-seat.throw-target{animation:none}
+  .tf-splat{animation:tfFade 1.3s linear forwards}
+  #emote-menu{animation:none}
+}
+@keyframes tfFade{0%,70%{opacity:1}100%{opacity:0}}
 
 /* Bubble emote: menempel di dekat avatar pengirim */
 #emote-layer{position:fixed;inset:0;z-index:62;pointer-events:none}
