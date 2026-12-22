@@ -1,5 +1,16 @@
 # Catatan perubahan
 
+## v2.5 - Animasi lempar emot per barang
+- Tiap barang punya profil sendiri di `THROW_ITEMS`: gaya terbang (kecepatan, tinggi lengkung, putaran, oleng, jejak), efek kena (partikel, noda, teks komik, bintang pusing, ledakan), reaksi avatar, dan suara.
+- Tomat: SPLAT + noda merah menetes. Sandal: terbang datar cepat, PLAK + bintang berputar. Telur: oleng, CRACK + kuning telur. Bunga: pelan, kelopak & hati, avatar loncat senang. Kopi: cipratan + uap, avatar gemetar. Petasan: sumbu menyala 0,65 dtk lalu BOOM, avatar menghitam, guncang/kilat ringan hanya di layar penerima.
+- Suara disintesis lewat WebAudio (`SFX.synth`) tanpa file baru. Mode kurangi-animasi tetap terbang versi tenang; layar kecil memakai setengah partikel. Format data Firestore tidak berubah.
+
+## v2.4 - Fix bug 3 kartu, animasi masuk ganda, render lebih ringan
+- **Kartu jadi 3**: (1) timeout otomatis host membuang kartu lagi saat pemain masih di dialog "Menang 41 / Lanjut" (tangan sudah 4, fase masih `discard`); sekarang timeout hanya memajukan giliran, dan deadline diperpanjang selama dialog. (2) Bot buang kini memakai tangan TERBARU dan wajib 5 kartu. (3) Buang manual ditolak jika tangan sudah 4. (4) Penjaga di `saveGameStateUpdate`: tulisan dengan tangan <4 / >5 (atau non-giliran bukan 4) ditolak + log `[GUARD KARTU]` di Console + sinkron ulang.
+- **Animasi masuk 2x**: snapshot server lama (mis. tulisan `turnDeadline` tanpa `rev`) tadinya mengembalikan tampilan ke sebelum kartu diambil, lalu snapshot berikutnya menganimasikan kartu itu lagi. Snapshot yang lebih lama dari langkah optimistik kini diabaikan. Kartu juga membawa `data-cid` (id unik) sehingga dua kartu kembar (mis. 2 As Sekop di mode 2 dek) tidak tertukar/ter-hide bersamaan, plus anti-animasi ganda per kartu (1,5 dtk).
+- **Optimasi**: snapshot yang hanya mengubah `rev/updatedAt/turnDeadline` tidak lagi membongkar ulang seluruh arena (avatar, kursi lawan, tangan, ikon).
+
+
 - **Animasi lempar tidak hilang saat "kurangi animasi" aktif**: sebelumnya proyektil dilewati sama sekali; sekarang tetap terbang (450 ms, tanpa putar/zoom/jejak/partikel).
 
 - **Ambil/buang kartu multiplayer tanpa delay**: langkah biasa (ambil stok, ambil buangan, buang kartu) langsung tampil di layar, lalu disimpan ke

@@ -55,6 +55,42 @@
         const d = DUCK[name];
         if (d && api.onDuck) api.onDuck(d[0], d[1], delay);
     }
+
+    /* Suara lemparan disintesis langsung (tanpa file): splat, plak, crack, chime, splash, fuse, boom. */
+    let noiseBuf = null;
+    function noiseBuffer() {
+        if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+        return noiseBuf;
+    }
+    function shape(g, t, a, peak, dec) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + dec); }
+    function nz(t, o) {   // dengusan noise berfilter
+        const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), a = o.a || .003, dec = o.dec || .15;
+        src.buffer = noiseBuffer(); f.type = o.type || 'lowpass'; f.Q.value = o.q || 1;
+        f.frequency.setValueAtTime(o.f || 1000, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + a + dec);
+        shape(g, t, a, o.peak || .5, dec); src.connect(f); f.connect(g); g.connect(bus); src.start(t); src.stop(t + a + dec + .05);
+    }
+    function tone(t, o) {   // nada dengan luncuran frekuensi
+        const x = ctx.createOscillator(), g = ctx.createGain(), a = o.a || .004, dec = o.dec || .15;
+        x.type = o.type || 'sine'; x.frequency.setValueAtTime(o.f, t); if (o.f2) x.frequency.exponentialRampToValueAtTime(o.f2, t + a + dec);
+        shape(g, t, a, o.peak || .4, dec); x.connect(g); g.connect(bus); x.start(t); x.stop(t + a + dec + .05);
+    }
+    function synth(kind, o = {}) {
+        if (!enabled || volume <= 0 || document.hidden || !ensure()) return;
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
+        const t = ctx.currentTime + (o.delay || 0), G = o.gain == null ? 1 : o.gain;
+        try {
+            switch (kind) {
+                case 'splat':  nz(t, { f: 1100, f2: 300, dec: .2, peak: .55 * G }); tone(t, { f: 230, f2: 65, dec: .17, peak: .5 * G }); nz(t + .05, { type: 'bandpass', f: 700, q: 2, dec: .12, peak: .22 * G }); break;
+                case 'plak':   nz(t, { type: 'bandpass', f: 2000, q: 1.4, dec: .05, peak: .6 * G }); tone(t, { type: 'triangle', f: 650, f2: 180, dec: .09, peak: .45 * G }); tone(t + .07, { f: 420, f2: 260, dec: .2, peak: .22 * G }); break;
+                case 'crack':  nz(t, { type: 'highpass', f: 2600, dec: .035, peak: .5 * G }); nz(t + .04, { type: 'highpass', f: 2000, dec: .04, peak: .4 * G }); tone(t + .02, { f: 170, f2: 80, dec: .14, peak: .35 * G }); nz(t + .09, { type: 'bandpass', f: 900, q: 2, dec: .14, peak: .18 * G }); break;
+                case 'chime':  tone(t, { f: 880, dec: .35, peak: .22 * G }); tone(t + .09, { f: 1320, dec: .45, peak: .2 * G }); tone(t + .19, { f: 1760, dec: .5, peak: .12 * G }); break;
+                case 'splash': nz(t, { type: 'bandpass', f: 1500, f2: 450, q: 1.2, a: .01, dec: .34, peak: .5 * G }); nz(t + .1, { type: 'highpass', f: 3000, dec: .1, peak: .12 * G }); break;
+                case 'fuse': { const n = Math.max(3, Math.round((o.len || .6) / .045)); for (let i = 0; i < n; i++) nz(t + i * .045 + Math.random() * .02, { type: 'highpass', f: 5000, dec: .02, peak: (.1 + Math.random() * .08) * G }); break; }
+                case 'boom':   nz(t, { f: 900, f2: 80, dec: .55, peak: .9 * G }); tone(t, { f: 95, f2: 32, dec: .5, peak: .85 * G }); nz(t + .02, { type: 'highpass', f: 2500, dec: .12, peak: .3 * G }); break;
+                default: break;
+            }
+        } catch (e) { console.warn('synth', kind, e); }
+    }
     function stopAll() { live.forEach(t => { t.dead = true; try { if (t.src) t.src.stop(); } catch (e) {} }); live.clear(); }
 
     /* Satu kartu skill dilepas. impact = detik sampai proyektil mengenai sasaran (mengikuti animasi). */
@@ -69,7 +105,7 @@
         if (shatter && !blocked) play('shatter', { delay: impact + .25, gain });
     }
     const api = {
-        play, cast, stopAll, onDuck: null,
+        play, cast, synth, stopAll, onDuck: null,
         unlock() { if (ensure() && ctx.state !== 'running') ctx.resume().catch(() => {}); },
         configure(on, vol) { enabled = !!on; volume = vol; if (bus) bus.gain.value = vol * .8; if (!on) stopAll(); }
     };
