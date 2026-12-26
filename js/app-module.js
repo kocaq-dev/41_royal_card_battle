@@ -1891,6 +1891,7 @@ try {
             const nextState = {
                 ...gameState,
                 status: 'playing',
+                roundId: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
                 deck,
                 players,
                 lobbyGuests: queue,
@@ -3645,6 +3646,7 @@ try {
         // url() di dalam CSS variable dihitung relatif terhadap main.css (folder css/), bukan index.html -> 404 "css/assets/...".
         // Jadi ubah dulu ke URL absolut.
         const deckCssUrl = (img) => `url("${new URL(img, document.baseURI).href}")`;
+        const CARD_BACK = 'assets/ui/card-back-gunungan-v2.webp';
         let selectedCharacterDeck = 'ruby';
         try {
             const savedCharacterDeck = localStorage.getItem('patji_character_deck');
@@ -3654,7 +3656,7 @@ try {
             if (!CHARACTER_DECKS[deckId]) return;
             selectedCharacterDeck = deckId;
             const deck = CHARACTER_DECKS[deckId];
-            document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(deck.image));
+            document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(CARD_BACK));
             const label = document.getElementById('active-character-deck-label');
             if (label) label.textContent = deck.label;
             document.querySelectorAll('[data-character-deck]').forEach(button => {
@@ -3664,7 +3666,7 @@ try {
             });
             try { localStorage.setItem('patji_character_deck', deckId); } catch (e) {}
         };
-        document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(CHARACTER_DECKS[selectedCharacterDeck].image));
+        document.documentElement.style.setProperty('--patji-card-back-image', deckCssUrl(CARD_BACK));
         (document.readyState === 'loading' ? (fn => window.addEventListener('DOMContentLoaded', fn, { once: true })) : (fn => fn()))(() => window.setCharacterDeck(selectedCharacterDeck));
 
         function renderNumberCardSuit(symbol) {
@@ -4905,6 +4907,11 @@ try {
             }
 
             const listEl = document.getElementById('scoreboard-list');
+            const myPlace = rankedPlayers.findIndex(p => p.id === currentUser.uid && !p.isBot);
+            window.PatjiPoints.init(myAvatar);
+            const earned = myPlace < 0 ? 0 : window.PatjiPoints.award(gameState.roundId, myPlace, rankedPlayers.length,
+                rankedPlayers.filter(p => !p.isBot).length < 2);
+
             listEl.innerHTML = rankedPlayers.map((item, rankIdx) => {
                 const isWinner = rankIdx === 0 && !item.isKnockedOutLoser;
                 const cardsHTML = item.finalHand.map(c => renderCardHTML(c, { size: 'small' })).join('');
@@ -4925,6 +4932,7 @@ try {
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <span class="font-bold text-white text-sm">${escapeHTML(item.name)}</span>
                                     ${isWinner ? '<span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">Juara</span>' : ''}
+                                    ${rankIdx === myPlace && earned ? `<span class="pts-earned">+${earned} poin</span>` : ''}
                                     ${item.knockPenalty ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase">Gagal Tutup Meja -10</span>' : ''}
                                     ${item.isKnockedOutLoser ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase">Kalah (Tutup < 41)</span>' : ''}
                                     ${item.earnedRiskBonus ? '<span class="px-2 py-0.5 rounded-full bg-purple-500/30 border border-purple-400 text-purple-200 text-[10px] font-bold">+15 Bonus Nyali</span>' : ''}
@@ -4977,6 +4985,7 @@ try {
         }
 
         window.openAvatarModal = () => {
+            window.PatjiPoints.init(myAvatar);
             window.PatjiAvatar.openStudio(myAvatar, {
                 onTap: () => playSound('select'),
                 onSave: (av) => {

@@ -2442,3 +2442,18 @@ body.turn-banner-off #table-status-zone { display: none !important; }
 }
 @keyframes mirrorPulse { 0%,100% { opacity:.75; } 50% { opacity:1; } }
 
+
+/* Poin & toko */
+.av-shop { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; color: #fcd34d; }
+.av-shop button { background: #fbbf24; color: #0f172a; font-weight: 800; border-radius: 999px; padding: 6px 14px; }
+.av-shop button:disabled { opacity: .5; }
+.av-tile.locked canvas, .av-tile.locked > span:first-child { opacity: .6; }
+.av-price { color: #fcd34d; font-weight: 700; }
+.pts-earned { padding: 2px 8px; border-radius: 999px; background: #065f46; color: #a7f3d0; font-size: 11px; font-weight: 800; animation: pts-pop .5s ease-out; }
+@keyframes pts-pop { from { transform: scale(1.8); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .pts-earned { animation: none; } }
+
+/* Belakang kartu gunungan: bingkai sudah ada di gambarnya, jadi cukup tepi gading tipis */
+.card-back { border: 1px solid #f7f0e2; }
+.card-back::after { display: none; }
+.gx-back { border: 1px solid #f7f0e2 !important; }

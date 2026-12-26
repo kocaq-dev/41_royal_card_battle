@@ -278,14 +278,31 @@
         c.getContext('2d').drawImage(src, x, y, cw, ch, (w - cw * k) / 2, (h - ch * k) / 2, cw * k, ch * k);
         return c;
     }
-    function tiles(list, isOn, pick) {
+    function tiles(list, isOn, pick, kind) {
         const d = el('div', 'av-grid');
         list.forEach(([name, canvas, i]) => {
             const b = btn('', isOn(i), () => pick(i), 'av-tile');
             b.append(canvas, el('span', '', name));
+            if (kind && !window.PatjiPoints.owns(kind, i)) {
+                b.classList.add('locked');
+                b.append(el('small', 'av-price', '🔒 ' + window.PatjiPoints.price(kind, i)));
+            }
             d.append(b);
         });
         return d;
+    }
+    // Saldo poin di atas daftar, plus tombol beli jika pilihan yang sedang dicoba masih terkunci
+    function shopBar(kind) {
+        const P = window.PatjiPoints, n = draft[kind], bar = el('div', 'av-shop');
+        bar.append(el('strong', '', 'Poinmu: ' + P.balance()));
+        if (!P.owns(kind, n)) {
+            const price = P.price(kind, n), short = price - P.balance();
+            const b = btn(short > 0 ? `Kurang ${short} poin` : `Beli ${price} poin`, false,
+                () => { if (confirm(`Beli item ini seharga ${price} poin?`)) P.buy(kind, n); });
+            b.disabled = short > 0;
+            bar.append(b);
+        }
+        $('av-body').prepend(bar);
     }
     // Avatar bulat + ring (sama dengan tampilan di meja permainan). Pusat (cx,cy), diameter avatar D.
     function drawRound(g, cx, cy, D, st, ringIdx) {
@@ -343,13 +360,15 @@
             section('Warna latar', bg);
         } else if (tab === 'ring') {
             const list = [['Tanpa ring', 0], ...RING.map((r, i) => [r[0], i + 1])].map(([n, i]) => [n, ringThumb(i), i]);
-            section('Ring banner', tiles(list, i => draft.ring === i, i => draft.ring = i));
+            section('Ring banner', tiles(list, i => draft.ring === i, i => draft.ring = i, 'ring'));
+            shopBar('ring');
             body.append(el('p', 'av-note', 'Ring tampil mengelilingi avatarmu di meja permainan dan lobby.'));
         } else if (tab === 'anim') {
             const live = (i, size) => { const n = el('span'); n.innerHTML = render({ ...draft, anim: i }, size); return n; };
             const big = live(draft.anim, 'w-32 h-32'); big.style.cssText = 'display:flex;justify-content:center';
             section('Pratinjau', big);
-            section('Animasi', tiles(ANIM.map((n, i) => [n, live(i, 'w-16 h-16'), i]), i => draft.anim === i, i => draft.anim = i));
+            section('Animasi', tiles(ANIM.map((n, i) => [n, live(i, 'w-16 h-16'), i]), i => draft.anim === i, i => draft.anim = i, 'anim'));
+            shopBar('anim');
             body.append(el('p', 'av-note', 'Animasi tampil di lobby dan meja permainan, terlihat oleh semua pemain.'));
         } else if (tab === 'face') {
             section('Ekspresi', tiles(EXPR.map((n, i) => [n, thumb(faceCanvas(i, draft.eyeC), 144, 100), i]), i => draft.eyes === i, i => draft.eyes = i));
@@ -370,7 +389,11 @@
         draft = normalize(current); tab = 'hair';
         $('av-cv').getContext('2d').clearRect(0, 0, 480, 504);
         $('modal-avatar').classList.remove('hidden');
-        $('btn-save-avatar').onclick = () => opts.onSave && opts.onSave(normalize(draft));
+        $('btn-save-avatar').onclick = () => {
+            const locked = ['ring', 'anim'].find(k => !window.PatjiPoints.owns(k, draft[k]));
+            if (locked) { alert('Banner atau animasi ini masih terkunci. Beli dulu atau pilih yang lain.'); tab = locked; build(); return; }
+            opts.onSave && opts.onSave(normalize(draft));
+        };
         build();
         if (!ready) onReady(build);
     }
