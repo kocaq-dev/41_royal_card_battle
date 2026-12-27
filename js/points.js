@@ -7,7 +7,7 @@
     // Nomor ring 1-8: motif 1500, 9-16: motif 3000, 17-24: polos 500 (17 dan 18 gratis)
     const PRICE = {
         ring: n => !n || n === 17 || n === 18 ? 0 : n <= 8 ? 1500 : n <= 16 ? 3000 : 500,
-        anim: n => [0, 800, 800, 1500, 1500, 1500, 2500, 2500][n] || 0
+        anim: n => [0, 800, 800, 1500, 1500, 1500, 2500, 2500, 5000, 5000, 5000][n] || 0
     };
     let memory = null;
     function load() {

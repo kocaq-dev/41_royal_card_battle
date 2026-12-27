@@ -60,7 +60,7 @@
         i.src = r[1];
         return i;
     });
-    const LIMIT = { base: 0, skin: SW.skin.length, hairC: 7, eyes: 26, eyeC: 6, topC: 6, bg: BG.length, ring: RING.length + 1, anim: 8 };
+    const LIMIT = { base: 0, skin: SW.skin.length, hairC: 7, eyes: 26, eyeC: 6, topC: 6, bg: BG.length, ring: RING.length + 1, anim: 11 };
 
     function make(g, base, skin, hairC, eyes, eyeC, topC, bg, acc, ring) {
         return { v: 2, g, gender: g === 'f' ? 'female' : 'male', base, skin, hairC, eyes, eyeC, topC, bg, acc: acc || [], ring: ring || 0, anim: 0 };
@@ -229,15 +229,71 @@
         return remember(k, c.toDataURL('image/webp', .9), 70);
     }
     // Animasi avatar: nilai `anim` ikut tersimpan di objek avatar, jadi terlihat oleh semua pemain
-    const ANIM = ['Tanpa', 'Bernapas', 'Lompat Ceria', 'Goyang', 'Gemetar', 'Hati', 'Berkilau', 'Aura Api'];
+    const ANIM = ['Tanpa', 'Bernapas', 'Lompat Ceria', 'Goyang', 'Gemetar', 'Hati', 'Berkilau', 'Aura Api', '★ Api Garuda', '★ Mega Mendung', '★ Gunungan Emas'];
     const PARTICLE = { 5: ['♥', '#ff4d8d'], 6: ['✦', '#fff3a0'], 7: ['●', '#ff8a1f'] };
     const SPOTS = [[16, 76, 15], [82, 66, 12], [24, 40, 10], [76, 34, 14], [50, 90, 9]];
     function animLayer(n, image, id) {
         const P = PARTICLE[n];
+        const [back, front] = LEGEND[n] ? LEGEND[n](id + 'L') : ['', ''];
         const fx = P ? SPOTS.map(([x, y, size], i) => `<text class="av-fx" x="${x}" y="${y}" font-size="${size}" fill="${P[1]}" text-anchor="middle" style="--i:${i}">${P[0]}</text>`).join('') : '';
         // --d menjaga gerakan tetap berlanjut walau layar permainan digambar ulang
-        return `<clipPath id="${id}a"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#${id}a)"><g class="av-anim av-anim-${n}" style="--d:-${Date.now() % 12000}ms"><g class="av-move">${image}</g>${fx}</g></g>`;
+        return `<clipPath id="${id}a"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#${id}a)"><g class="av-anim av-anim-${n}" style="--d:-${Date.now() % 12000}ms">${back}<g${back ? ' transform="translate(9 18) scale(.82)"' : ''}><g class="av-move">${image}</g></g>${fx}${front}</g></g>`;
     }
+    // Legendaris (8-10): [lapisan belakang avatar, lapisan depan]. Durasi 1/2/4 dtk agar putaran mulus.
+    const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+    const grad = (id, stops, type = 'linearGradient', attr = 'x1="0" y1="0" x2="0" y2="1"') =>
+        `<${type} id="${id}" ${attr}>${stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</${type}>`;
+    const radial = (id, stops) => grad(id, stops, 'radialGradient', '');
+    const orbit = (inner, cls = 'lg-spin') => `<g class="lg ${cls}">${inner}</g>`;
+    const star = 'M0-6L1.4-1.4L6 0L1.4 1.4L0 6L-1.4 1.4L-6 0L-1.4-1.4Z';
+    const sparkles = color => [[14, 30, 1], [85, 22, .8], [90, 62, 1.1], [10, 68, .7], [32, 10, .6], [70, 92, .9], [24, 90, .7]]
+        .map(([x, y, k], i) => `<g transform="translate(${x} ${y}) scale(${k})"><path class="lg lg-twinkle" style="--i:${i}" d="${star}" fill="${color}"/></g>`).join('');
+    const embers = (id, n = 12) => many(n, i => `<circle class="lg lg-rise" style="--i:${i}" cx="${8 + (i * 37) % 86}" cy="${96 - (i % 4) * 5}" r="${1.4 + (i % 3)}" fill="url(#${id})"/>`);
+    // cincin logam + komet cahaya + kilat miring yang menyapu avatar
+    const finish = (id, light) => orbit(many(5, i => `<circle cx="50" cy="3.5" r="${3.6 - i * .6}" fill="${light}" opacity="${1 - i * .18}" transform="rotate(${-i * 7} 50 50)"/>`), 'lg-comet') +
+        `<circle cx="50" cy="50" r="48" fill="none" stroke="url(#${id}m)" stroke-width="3.5"/><circle cx="50" cy="50" r="45.5" fill="none" stroke="#fff" stroke-width=".6" opacity=".7"/>` +
+        `<g transform="rotate(20 50 50)"><rect class="lg lg-sweep" x="-30" y="-20" width="18" height="140" fill="url(#${id}s)"/></g>`;
+    const defs = (id, metal, more) => `<defs>${grad(id + 'm', metal, 'linearGradient', 'x1="0" y1="0" x2="1" y2="1"')}${grad(id + 's', [[0, '#fff', 0], [.5, '#fff', .55], [1, '#fff', 0]], 'linearGradient', '')}${more}</defs>`;
+    const bgFill = id => `<rect width="100" height="100" fill="url(#${id}b)"/>`;
+    const cloud = 'M-14 4q-6 0-5-6t8-4q1-8 11-8t11 8q8-2 8 4t-7 6z';
+    const LEGEND = {
+        8: id => {
+            const flame = (i, n, len, fill) => `<g transform="rotate(${i * 360 / n} 50 50)"><path class="lg lg-flicker" style="--i:${i}" d="M50 ${50 - len}C60 ${62 - len} 62 34 50 44C38 34 41 ${64 - len} 50 ${50 - len}Z" fill="url(#${id}${fill})"/></g>`;
+            const wing = k => `<g transform="translate(50 0) scale(${k} 1) translate(-50 0)"><g class="lg lg-wing">${[[2, 14], [0, 34], [4, 53], [12, 70]].map(([x, y], i) =>
+                `<path d="M48 ${58 + i * 6}C32 ${52 + i * 5} ${14 + x} ${y + 22} ${x} ${y}C${22 + x} ${y + 8} 38 ${y + 20} 50 ${46 + i * 7}Z" fill="url(#${id}f)" stroke="#fff3c4" stroke-width=".7"/>`).join('')}</g></g>`;
+            return [defs(id, [[0, '#fff1a8'], [.35, '#ff9100'], [.65, '#b71c1c'], [1, '#ffd54f']],
+                radial(id + 'b', [[0, '#fff3b0'], [.35, '#ff6d00'], [.75, '#8e0000'], [1, '#230000']]) +
+                grad(id + 'f', [[0, '#fff59d'], [.45, '#ff9100'], [1, '#d50000']]) + grad(id + 'g', [[0, '#ff3d00', 0], [1, '#ffea00']]) +
+                radial(id + 'e', [[0, '#fff'], [.4, '#ffca28'], [1, '#ff3d00', 0]])) +
+                bgFill(id) + orbit(many(12, i => flame(i, 12, 52, 'f'))) + orbit(many(9, i => flame(i, 9, 40, 'g')), 'lg-spin-back') + wing(1) + wing(-1),
+                embers(id + 'e', 16) + sparkles('#fff3c4') + finish(id, '#fff59d')];
+        },
+        9: id => {
+            const c = (fill, k) => `<path d="${cloud}" fill="url(#${id}${fill})" stroke="#e1f5fe" stroke-width="1.6"/><path d="${cloud}" transform="translate(0 1) scale(${k})" fill="none" stroke="#81d4fa" stroke-width="1.4"/>`;
+            const ring = (n, y, k, fill, off) => many(n, i => `<g transform="rotate(${i * 360 / n + off} 50 50) translate(50 ${y}) scale(${k})">${c(fill, .62)}</g>`);
+            return [defs(id, [[0, '#e1f5fe'], [.4, '#29b6f6'], [.7, '#0d47a1'], [1, '#b3e5fc']],
+                radial(id + 'b', [[0, '#e1f5fe'], [.3, '#29b6f6'], [.7, '#0d47a1'], [1, '#020a2e']]) +
+                grad(id + 'f', [[0, '#4fc3f7'], [1, '#0d47a1']]) + grad(id + 'g', [[0, '#b3e5fc'], [1, '#1976d2']]) +
+                radial(id + 'e', [[0, '#fff'], [.4, '#80d8ff'], [1, '#00b0ff', 0]])) +
+                bgFill(id) + orbit(many(14, i => `<path d="M50 50L47 -6H53Z" fill="#b3e5fc" opacity=".3" transform="rotate(${i * 360 / 14} 50 50)"/>`)) +
+                orbit(ring(6, 13, 1, 'f', 0), 'lg-spin') + orbit(ring(5, 26, .7, 'g', 30), 'lg-spin-back') +
+                many(3, i => `<circle class="lg lg-wave" style="--i:${i}" cx="50" cy="55" r="40" fill="none" stroke="#e1f5fe" stroke-width="1.5"/>`),
+                [[14, 90, 1], [86, 91, 1], [50, 102, 1.15]].map(([x, y, k], i) => `<g transform="translate(${x} ${y}) scale(${k})"><g class="lg lg-drift" style="--i:${i}">${c('f', .62)}</g></g>`).join('') +
+                embers(id + 'e') + sparkles('#e1f5fe') + finish(id, '#b3e5fc')];
+        },
+        10: id => {
+            const shape = 'M50 0L83 45Q93 59 79 71Q74 77 77 92H23Q26 77 21 71Q7 59 17 45Z';
+            return [defs(id, [[0, '#fffde7'], [.3, '#ffca28'], [.6, '#8d5a00'], [1, '#ffecb3']],
+                radial(id + 'b', [[0, '#fff8e1'], [.3, '#ffb300'], [.7, '#6d1b00'], [1, '#1a0500']]) +
+                radial(id + 'e', [[0, '#fff'], [.4, '#ffe082'], [1, '#ffb300', 0]])) +
+                bgFill(id) + orbit(many(16, i => `<path d="M50 50L45 -10H55Z" fill="#fff3c4" opacity=".4" transform="rotate(${i * 22.5} 50 50)"/>`)) +
+                orbit(many(10, i => `<path d="M50 50L48.5 -5H51.5Z" fill="#fff" opacity=".5" transform="rotate(${i * 36} 50 50)"/>`), 'lg-spin-back') +
+                `<g class="lg lg-glow"><path d="${shape}" fill="url(#${id}m)" stroke="#fffde7" stroke-width="2"/>` +
+                `<path d="${shape}" transform="translate(9 10) scale(.82)" fill="none" stroke="#6d3b00" stroke-width="2"/>` +
+                `<path d="M50 70V20M50 38q-16 2-15-9t10-4M50 38q16 2 15-9t-10-4M50 56q-25 4-25-10t13-6M50 56q25 4 25-10t-13-6" fill="none" stroke="#fff8e1" stroke-width="1.8" stroke-linecap="round"/></g>`,
+                embers(id + 'e', 14) + sparkles('#fffde7') + finish(id, '#fff8e1')];
+        }
+    };
     let uid = 0;
     function render(av, sizeClass = 'w-14 h-14', extraClass = '') {
         const st = normalize(av), key = keyOf(st), bg = BG[st.bg], id = 'avbg' + (++uid);

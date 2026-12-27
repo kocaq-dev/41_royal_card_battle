@@ -174,3 +174,28 @@ body.timer-alarm #alarm-vignette{animation:alarmPulse .5s ease-in-out infinite a
 .tf-stain-kopi{background:radial-gradient(circle at 50% 50%,rgba(120,53,15,.85) 0 30%,rgba(146,64,14,.65) 31% 52%,transparent 60%),radial-gradient(circle at 20% 70%,rgba(120,53,15,.8) 0 6%,transparent 7%),radial-gradient(circle at 80% 30%,rgba(120,53,15,.8) 0 5%,transparent 6%)}
 .tf-stain-soot{width:96px;height:96px;margin:-48px 0 0 -48px;background:radial-gradient(circle,rgba(17,17,17,.82) 0 28%,rgba(30,30,30,.55) 29% 52%,transparent 68%)}
 @media (prefers-reduced-motion:reduce){.tf-word,.tf-stain{animation:tfFade 1.3s linear forwards}.tf-fuse{animation:none}}
+
+/* Animasi Legendaris */
+.av-anim-8 .av-move,.av-anim-9 .av-move,.av-anim-10 .av-move{animation-name:avBreath;animation-duration:6s}
+.lg{transform-box:view-box;transform-origin:50px 50px;pointer-events:none;animation:12s linear var(--d) infinite}
+.lg-spin{animation-name:lgSpin}
+.lg-spin-back{animation-name:lgSpin;animation-direction:reverse;animation-duration:6s}
+.lg-comet{animation:lgSpin 6s cubic-bezier(.45,.1,.55,.9) var(--d) infinite}
+.lg-wing{transform-origin:50px 65px;animation:lgWing 3s ease-in-out var(--d) infinite}
+.lg-flicker{animation:lgFlicker 3s ease-in-out calc(var(--d) - var(--i) * 0.51s) infinite}
+.lg-glow{transform-origin:50px 80px;animation:lgGlow 6s ease-in-out var(--d) infinite}
+.lg-drift{transform-box:fill-box;transform-origin:center;animation:lgDrift 6s ease-in-out calc(var(--d) - var(--i) * 1.98s) infinite}
+.lg-rise{opacity:0;animation:lgRise 6s ease-out calc(var(--d) - var(--i) * 0.87s) infinite}
+.lg-twinkle{transform-box:fill-box;transform-origin:center;animation:lgTwinkle 3s ease-in-out calc(var(--d) - var(--i) * 0.93s) infinite}
+.lg-wave{transform-origin:50px 55px;opacity:0;animation:lgWave 6s ease-out calc(var(--d) - var(--i) * 1.98s) infinite}
+.lg-sweep{opacity:.6;animation:lgSweep 6s ease-in-out var(--d) infinite}
+@keyframes lgSpin{to{transform:rotate(360deg)}}
+@keyframes lgWing{50%{transform:rotate(7deg) scale(1.05)}}
+@keyframes lgFlicker{50%{transform:scale(1.06) rotate(3deg);opacity:.85}}
+@keyframes lgGlow{50%{transform:scale(1.04);filter:brightness(1.15)}}
+@keyframes lgDrift{50%{transform:translate(7px,-3px)}}
+@keyframes lgRise{15%{opacity:1}100%{opacity:0;transform:translate(6px,-72px) scale(.3)}}
+@keyframes lgTwinkle{0%,100%{opacity:0;transform:scale(.2) rotate(0)}50%{opacity:1;transform:scale(1.2) rotate(90deg)}}
+@keyframes lgWave{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes lgSweep{0%,35%{transform:translateX(0)}80%,100%{transform:translateX(165px)}}
+@media (prefers-reduced-motion:reduce){.lg,.av-anim .av-move,.av-fx{animation:none!important}.lg-sweep{display:none}}
