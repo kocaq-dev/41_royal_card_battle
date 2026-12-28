@@ -5072,6 +5072,38 @@ try {
         document.getElementById('btn-back-waiting').onclick = goBackToWaitingRoom;
 
         document.getElementById('btn-copy-code').onclick = () => { if (roomCode) copyToClipboard(roomCode, `Kode ${roomCode} disalin!`); };
+        // Undang lewat WhatsApp
+        const waBtn = document.createElement('button');
+        waBtn.type = 'button';
+        waBtn.className = 'wa-invite';
+        waBtn.textContent = 'WhatsApp';
+        waBtn.onclick = () => {
+            if (!roomCode) return;
+            const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+            window.open('https://wa.me/?text=' + encodeURIComponent(`Ayo main 41 bareng! Kode meja ${roomCode}: ${link}`), '_blank', 'noopener');
+        };
+        document.getElementById('btn-copy-link').after(waBtn);
+
+        // Petunjuk untuk 2 ronde pertama, dan misi harian di lobi
+        const hint = document.createElement('div');
+        hint.className = 'coach-hint';
+        document.body.appendChild(hint);
+        setInterval(() => {
+            let text = '';
+            const home = document.getElementById('lobby-step-home'), lobby = document.getElementById('view-lobby');
+            const inLobby = !lobby.classList.contains('hidden') && !home.classList.contains('hidden');
+            if (inLobby) {
+                const q = window.PatjiPoints.mission();
+                text = `Misi hari ini: main ${Math.min(q.played, 3)}/3 (+100) · menang ${Math.min(q.won, 1)}/1 (+100)`;
+            } else if (gameState && gameState.status === 'playing' && window.PatjiPoints.rounds() < 2 &&
+                currentUser && (gameState.players[gameState.turnIndex] || {}).id === currentUser.uid) {
+                if (gameState.turnPhase === 'draw') text = 'Giliranmu: ambil 1 kartu dari Stok atau Buangan.';
+                if (gameState.turnPhase === 'discard') text = 'Buang 1 kartu. Kumpulkan satu jenis untuk mendekati 41.';
+            }
+            hint.classList.toggle('home', inLobby);
+            if (hint.textContent !== text) hint.textContent = text;
+        }, 500);
+
         document.getElementById('btn-copy-link').onclick = () => { if (roomCode) copyToClipboard(`${window.location.origin}${window.location.pathname}?room=${roomCode}`, "Link mabar disalin!"); };
 
         document.getElementById('btn-draw-pile').onclick = handleDrawFromDeck;

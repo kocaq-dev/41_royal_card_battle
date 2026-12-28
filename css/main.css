@@ -2457,3 +2457,20 @@ body.turn-banner-off #table-status-zone { display: none !important; }
 .card-back { border: 1px solid #f7f0e2; }
 .card-back::after { display: none; }
 .gx-back { border: 1px solid #f7f0e2 !important; }
+
+/* Petunjuk pemula, misi harian, undangan WhatsApp */
+.coach-hint { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 40; width: max-content; max-width: 92vw; padding: 6px 14px; border-radius: 999px; background: rgba(15, 23, 42, .92); border: 1px solid #fbbf24; color: #fde68a; font-size: 12px; font-weight: 700; text-align: center; pointer-events: none; }
+.coach-hint:empty { display: none; }
+.wa-invite { flex: 1; padding: 8px 12px; border-radius: 8px; background: #15803d; color: #fff; font-size: 12px; font-weight: 700; }
+.coach-hint.home { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+
+/* Optimasi HP */
+button, .playing-card, .card-back { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#draw-pile-top { justify-content: flex-end; padding-bottom: 12px; }
+#draw-pile-top > div { padding: 1px 6px; }
+#draw-pile-top > div > span:last-child { display: none; }
+/* Di layar sentuh, avatar kecil di meja memakai efek Legendaris versi ringan; studio avatar tetap penuh */
+@media (pointer: coarse) {
+    #view-game .lg-rise, #view-game .lg-twinkle, #view-game .lg-wave, #view-game .lg-sweep { display: none; }
+    #view-game .lg-flicker, #view-game .lg-drift, #view-game .lg-glow { animation: none; }
+}

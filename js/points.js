@@ -49,11 +49,25 @@
             pts = Math.min(Math.round(pts * BOT_RATE), BOT_DAILY_CAP - w.botToday);
             w.botToday += pts;
         }
+        const m = today(w);
+        m.played++;
+        if (place === 0) m.won++;
+        if (m.played === 3) w.balance += 100;
+        if (place === 0 && m.won === 1) w.balance += 100;
+        w.rounds = (w.rounds || 0) + 1;
         w.balance += pts;
         w.claimed[roundId] = pts;
         Object.keys(w.claimed).slice(0, -50).forEach(id => delete w.claimed[id]);
         save(w);
         return pts;
     }
-    window.PatjiPoints = { init, owns, buy, award, price: (kind, n) => PRICE[kind](n), balance: () => load().balance };
+    // Misi harian: main 3 ronde (+100) dan menang 1 ronde (+100)
+    function today(w) {
+        const d = new Date().toDateString();
+        if (!w.mission || w.mission.day !== d) w.mission = { day: d, played: 0, won: 0 };
+        return w.mission;
+    }
+    const mission = () => today(load());
+    const rounds = () => load().rounds || 0;
+    window.PatjiPoints = { mission, rounds, init, owns, buy, award, price: (kind, n) => PRICE[kind](n), balance: () => load().balance };
 })();
